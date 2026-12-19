@@ -46,3 +46,12 @@ test("numbers fall back to their defaults, and refuse nonsense", () => {
   expect(() => loadConfig({ ...base, OX_PORT: "80" })).toThrow("isn't a whole number");
   expect(() => loadConfig({ ...base, OX_SWEEP_MINUTES: "nope" })).toThrow("isn't a whole number");
 });
+
+test("Telegram is optional, but never half-configured", () => {
+  const { TELEGRAM_BOT_TOKEN: _token, TELEGRAM_OWNER_ID: _owner, ...noBot } = base;
+  expect(loadConfig(noBot).telegram).toBeUndefined();
+  expect(loadConfig(base).telegram).toEqual({ token: "123:abc", ownerId: 4242 });
+  // A token with no owner would answer anyone who found the bot.
+  expect(() => loadConfig({ ...noBot, TELEGRAM_BOT_TOKEN: "123:abc" })).toThrow("would answer anyone");
+  expect(() => loadConfig({ ...noBot, TELEGRAM_OWNER_ID: "4242" })).toThrow("TELEGRAM_BOT_TOKEN isn't");
+});

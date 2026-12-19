@@ -39,7 +39,14 @@ async function main(): Promise<void> {
   const services: Services = { client, github, episodes: new Episodes(db), memories: new MemoryStore(db), config };
   const orphans = services.episodes.reapOrphans();
   if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
-  const telegram = new Telegram(config.telegramToken);
+  if (!config.telegram) {
+    throw new ConfigError(
+      "The daemon needs a Telegram bot, and TELEGRAM_BOT_TOKEN isn't set.",
+      "Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID, or use `ox task` and `ox dashboard` without one.",
+    );
+  }
+  const owner = config.telegram.ownerId;
+  const telegram = new Telegram(config.telegram.token);
   const queue = new Queue(config.concurrency, (key, error) => {
     console.error(`task ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
   });
@@ -88,7 +95,7 @@ async function main(): Promise<void> {
     for (const message of messages) {
       // One owner. Anyone else is ignored without a reply, so the bot gives
       // nothing away to a stranger who finds it.
-      if (message.fromId !== config.ownerId) {
+      if (message.fromId !== owner) {
         console.warn(`ignored a message from ${message.fromId}`);
         continue;
       }

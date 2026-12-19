@@ -1,10 +1,16 @@
 /** Everything ox needs to run, read from the environment once at startup. */
 
 export interface Config {
-  /** Telegram bot token, from @BotFather. */
-  telegramToken: string;
-  /** The only Telegram user allowed to give ox work. */
-  ownerId: number;
+  /**
+   * The chat front end, when there is one. Optional, because a task can come
+   * from the terminal and the dashboard needs no bot at all.
+   */
+  telegram?: {
+    /** Bot token, from @BotFather. */
+    token: string;
+    /** The only Telegram user allowed to give ox work. */
+    ownerId: number;
+  };
   /** A GitHub token that can read the repos and push branches to them. */
   githubToken: string;
   /** Repositories ox may work in, by short name. */
@@ -59,6 +65,28 @@ export function parseRepos(raw: string): Record<string, string> {
   return repos;
 }
 
+/**
+ * Telegram is all or nothing: a bot token without an owner would answer
+ * anyone who found the bot, so that combination is refused, not defaulted.
+ */
+function readTelegram(env: NodeJS.ProcessEnv): Config["telegram"] {
+  const token = env.TELEGRAM_BOT_TOKEN?.trim();
+  const ownerRaw = env.TELEGRAM_OWNER_ID?.trim();
+  if (!token && !ownerRaw) return undefined;
+  if (!token) throw new ConfigError("TELEGRAM_OWNER_ID is set but TELEGRAM_BOT_TOKEN isn't.", "Create a bot with @BotFather and set its token, or remove both.");
+  if (!ownerRaw) {
+    throw new ConfigError(
+      "TELEGRAM_BOT_TOKEN is set but TELEGRAM_OWNER_ID isn't, so the bot would answer anyone.",
+      "Message @userinfobot on Telegram to learn your numeric user ID, and set it.",
+    );
+  }
+  const ownerId = Number(ownerRaw);
+  if (!Number.isInteger(ownerId) || ownerId <= 0) {
+    throw new ConfigError(`TELEGRAM_OWNER_ID "${ownerRaw}" isn't a Telegram user ID.`, "Use the number @userinfobot gives you.");
+  }
+  return { token, ownerId };
+}
+
 /** A positive dollar amount from the environment, or the default. */
 function dollars(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const raw = env[name]?.trim();
@@ -88,12 +116,7 @@ function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const telegramToken = required(env, "TELEGRAM_BOT_TOKEN", "Create a bot with @BotFather on Telegram and put its token here.");
-  const ownerRaw = required(env, "TELEGRAM_OWNER_ID", "Message @userinfobot on Telegram to learn your numeric user ID.");
-  const ownerId = Number(ownerRaw);
-  if (!Number.isInteger(ownerId) || ownerId <= 0) {
-    throw new ConfigError(`TELEGRAM_OWNER_ID "${ownerRaw}" isn't a Telegram user ID.`, "Use the number @userinfobot gives you.");
-  }
+  const telegram = readTelegram(env);
   const githubToken = required(
     env,
     "GITHUB_TOKEN",
@@ -122,8 +145,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
   return {
-    telegramToken,
-    ownerId,
+    ...(telegram === undefined ? {} : { telegram }),
     githubToken,
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
