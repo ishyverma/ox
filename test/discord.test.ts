@@ -62,6 +62,11 @@ test("delivers the owner's direct messages and nobody else's", async () => {
   await Promise.resolve();
 
   expect(got).toEqual([{ channel: "discord", chat: "c1", id: "m1", text: "dply: fix the typo" }]);
+
+  // A reply carries the message it replies to, so the task can be continued.
+  gateway.speak(dm(OWNER, "also the tests", { message_reference: { message_id: "1234567890123456789" } }));
+  await Promise.resolve();
+  expect(got.at(-1)?.replyTo).toBe("1234567890123456789");
   stop.abort();
   await done;
 });

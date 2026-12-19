@@ -36,7 +36,13 @@ export class TelegramChannel implements Channel {
           console.warn(`telegram: ignored a message from ${message.fromId}`);
           continue;
         }
-        await onMessage({ channel: this.name, chat: String(message.chatId), id: String(message.messageId), text: message.text });
+        await onMessage({
+          channel: this.name,
+          chat: String(message.chatId),
+          id: String(message.messageId),
+          text: message.text,
+          ...(message.replyToMessageId === undefined ? {} : { replyTo: String(message.replyToMessageId) }),
+        });
       }
     }
   }

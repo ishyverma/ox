@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { runAgent, type Progress } from "./agent.js";
 import type { Config } from "./config.js";
 import type { GitHub } from "./github.js";
-import type { Episodes } from "./memory/episodes.js";
+import type { Episode, Episodes } from "./memory/episodes.js";
 import type { MemoryStore } from "./memory/store.js";
 import { usd } from "./cost.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
@@ -46,6 +46,7 @@ export async function runTask(services: Services, repo: string, task: string, pr
   }
 
   const episode = episodes.start(repo, task);
+  progress.started?.(episode.id);
 
   // What ox already knows, chosen before the model sees anything, and recorded
   // so a later verdict can credit exactly these notes and no others.
@@ -99,4 +100,28 @@ export function startOfToday(at = new Date()): string {
   const midnight = new Date(at);
   midnight.setHours(0, 0, 0, 0);
   return midnight.toISOString();
+}
+
+/**
+ * A reply to an earlier task, turned into a task of its own that carries what
+ * came before. Rebuilt from the record rather than from a stored transcript, so
+ * it survives a restart and costs nothing to keep: the model re-reads whatever
+ * files it needs, which it would have to do anyway.
+ */
+export function continuation(earlier: Episode, reply: string): string {
+  const said =
+    earlier.status === "shipped" && earlier.prUrl
+      ? `You opened ${earlier.prUrl}.${earlier.summary ? ` ${earlier.summary}` : ""}`
+      : earlier.summary
+        ? `You said: ${earlier.summary}`
+        : earlier.error
+          ? `It failed: ${earlier.error}`
+          : "You had not finished.";
+  const advice =
+    earlier.status === "shipped"
+      ? "If the owner wants that pull request changed, open a new one that builds on its branch's intent, and say which pull request it follows up."
+      : "If you asked a question, this is the answer: carry on with the original task.";
+  // A reply to a reply carries the whole chain; keep the newest part of it.
+  const request = earlier.request.length > 4000 ? `…${earlier.request.slice(-4000)}` : earlier.request;
+  return `This continues an earlier task in this repository.\n\nEarlier task: ${request}\n${said}\n\nThe owner's reply: ${reply}\n\n${advice}`;
 }

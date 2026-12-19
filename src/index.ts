@@ -21,13 +21,15 @@ import { sweep } from "./memory/learn.js";
 import { MemoryStore } from "./memory/store.js";
 import { parseMessage, titleOf } from "./parse.js";
 import { Queue } from "./queue.js";
-import { runTask, startOfToday, type Services } from "./run.js";
+import { continuation, runTask, startOfToday, type Services } from "./run.js";
 import { serve } from "./server.js";
 
 const HELP = `Send me a task and I'll open a pull request.
 
   the cron error says "1 parts" instead of "1 part"
   dply: bump the pnpm version in CI
+
+Reply to any of my messages to carry on that task.
 
   /repos     repositories I can work in
   /status    what I'm doing, and what it has cost
@@ -134,28 +136,41 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
     return;
   }
 
-  const repo = parsed.repo ?? config.defaultRepo;
+  // A reply to anything ox sent, or to the message that started a task,
+  // continues that task instead of starting a new one from nothing.
+  const earlier = message.replyTo ? services.episodes.byMessage(channel.name, message.chat, message.replyTo) : undefined;
+  const repo = parsed.repo ?? earlier?.repo ?? config.defaultRepo;
   if (!repo) {
     await reply(`Which repository? Put its name first.\n\n${Object.keys(config.repos).join(", ")}`);
     return;
   }
+  const task = earlier ? continuation(earlier, parsed.text) : parsed.text;
 
   const accepted = queue.add({
     key: `${channel.name}:${message.chat}:${message.id}`,
     run: async () => {
       await channel.busy(message.chat);
+      let episodeId: string | undefined;
+      const link = (id: string) => {
+        if (episodeId) services.episodes.link(channel.name, message.chat, id, episodeId);
+      };
       let anchor = message.id;
-      const outcome = await runTask(services, repo, parsed.text, {
+      const outcome = await runTask(services, repo, task, {
+        started: (id) => {
+          episodeId = id;
+          link(message.id);
+        },
         say: async (text) => {
           anchor = await channel.send(message.chat, text, anchor === message.id ? message.id : undefined);
+          link(anchor);
         },
         note: (line) => console.log(`  [${repo}] ${line}`),
       });
-      if (outcome.reply) await channel.send(message.chat, outcome.reply, anchor);
+      if (outcome.reply) link(await channel.send(message.chat, outcome.reply, anchor));
     },
   });
   if (!accepted) return;
-  console.log(`[${channel.name} → ${repo}] ${titleOf(parsed.text)}`);
+  console.log(`[${channel.name} → ${repo}]${earlier ? " (continuing)" : ""} ${titleOf(parsed.text)}`);
   if (queue.busy > config.concurrency) await reply(`Queued — ${config.concurrency} already running.`);
 }
 

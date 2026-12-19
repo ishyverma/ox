@@ -38,6 +38,7 @@ interface DiscordMessage {
   guild_id?: string;
   content: string;
   author?: { id: string; bot?: boolean };
+  message_reference?: { message_id?: string };
 }
 
 export class DiscordChannel implements Channel {
@@ -155,7 +156,14 @@ export class DiscordChannel implements Channel {
       return;
     }
     if (!message.content.trim()) return;
-    void onMessage({ channel: this.name, chat: message.channel_id, id: message.id, text: message.content }).catch((error: unknown) =>
+    const replyTo = message.message_reference?.message_id;
+    void onMessage({
+      channel: this.name,
+      chat: message.channel_id,
+      id: message.id,
+      text: message.content,
+      ...(replyTo === undefined ? {} : { replyTo }),
+    }).catch((error: unknown) =>
       console.error(`discord: ${error instanceof Error ? error.message : String(error)}`),
     );
   }

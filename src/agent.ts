@@ -20,6 +20,8 @@ export const MAX_TURNS = 40;
 export interface Progress {
   say(text: string): Promise<void>;
   note(line: string): void;
+  /** Told the task's id as soon as it exists, so replies can be tied to it. */
+  started?(episodeId: string): void;
 }
 
 export type Result =

@@ -15,6 +15,8 @@ export interface Message {
   /** The message itself, for threading replies under it. */
   id: string;
   text: string;
+  /** The message this one replies to, when it is a reply: how a task is continued. */
+  replyTo?: string;
 }
 
 export interface Channel {

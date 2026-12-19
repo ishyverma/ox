@@ -8,7 +8,7 @@ import type { GitHub } from "../src/github.js";
 import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
 import { MemoryStore } from "../src/memory/store.js";
-import { runTask, startOfToday, type Services } from "../src/run.js";
+import { continuation, runTask, startOfToday, type Services } from "../src/run.js";
 
 const config = {
   repos: { dply: "https://github.com/ishyverma/dply" },
@@ -75,4 +75,40 @@ test("a failure is recorded, not lost", async () => {
   const [episode] = s.episodes.recent();
   expect(episode?.status).toBe("failed");
   expect(episode?.error).toContain("should not have been called");
+});
+
+test("a reply finds its task, even by a 19-digit Discord id", () => {
+  const s = services();
+  const episode = s.episodes.start("dply", "fix the plural");
+  const snowflake = "1234567890123456789"; // past what a JS number holds exactly
+  s.episodes.link("discord", "998877665544332211", snowflake, episode.id);
+
+  expect(s.episodes.byMessage("discord", "998877665544332211", snowflake)?.id).toBe(episode.id);
+  // The neighbouring id a lossy round trip would produce must not match.
+  expect(s.episodes.byMessage("discord", "998877665544332211", "1234567890123456800")).toBeUndefined();
+  // Same id in another channel or chat is a different message.
+  expect(s.episodes.byMessage("telegram", "998877665544332211", snowflake)).toBeUndefined();
+});
+
+test("a continuation carries what came before", () => {
+  const s = services();
+  const asked = s.episodes.start("dply", "rename the config option");
+  s.episodes.finish(asked.id, { status: "answered", summary: "Which option — OX_STATE or OX_DB?" });
+  const text = continuation(s.episodes.get(asked.id)!, "OX_STATE");
+  expect(text).toContain("Earlier task: rename the config option");
+  expect(text).toContain("You said: Which option");
+  expect(text).toContain("The owner's reply: OX_STATE");
+  expect(text).toContain("this is the answer");
+
+  const shipped = s.episodes.start("dply", "fix the plural");
+  s.episodes.finish(shipped.id, { status: "shipped", prNumber: 41, prUrl: "https://github.com/x/dply/pull/41" });
+  expect(continuation(s.episodes.get(shipped.id)!, "also the tests")).toContain("You opened https://github.com/x/dply/pull/41");
+});
+
+test("a long chain of replies keeps only its newest context", () => {
+  const s = services();
+  const long = s.episodes.start("dply", `This continues an earlier task.${"x".repeat(9000)}END`);
+  const text = continuation(s.episodes.get(long.id)!, "and one more thing");
+  expect(text.length).toBeLessThan(5000);
+  expect(text).toContain("END");
 });
