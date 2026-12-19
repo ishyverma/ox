@@ -11,6 +11,12 @@ export interface Config {
     /** The only Telegram user allowed to give ox work. */
     ownerId: number;
   };
+  /** Discord, the same way: direct messages to a bot, from one owner. */
+  discord?: {
+    token: string;
+    /** The owner's Discord user id: a long number, from Developer Mode → Copy User ID. */
+    ownerId: string;
+  };
   /** A GitHub token that can read the repos and push branches to them. */
   githubToken: string;
   /** Repositories ox may work in, by short name. */
@@ -87,6 +93,24 @@ function readTelegram(env: NodeJS.ProcessEnv): Config["telegram"] {
   return { token, ownerId };
 }
 
+/** Discord, all or nothing, for the same reason as Telegram. */
+function readDiscord(env: NodeJS.ProcessEnv): Config["discord"] {
+  const token = env.DISCORD_BOT_TOKEN?.trim();
+  const ownerId = env.DISCORD_OWNER_ID?.trim();
+  if (!token && !ownerId) return undefined;
+  if (!token) throw new ConfigError("DISCORD_OWNER_ID is set but DISCORD_BOT_TOKEN isn't.", "Create a bot in the Discord developer portal and set its token, or remove both.");
+  if (!ownerId) {
+    throw new ConfigError(
+      "DISCORD_BOT_TOKEN is set but DISCORD_OWNER_ID isn't, so the bot would answer anyone.",
+      "In Discord, turn on Developer Mode, right-click your name, Copy User ID, and set it.",
+    );
+  }
+  if (!/^\d{15,21}$/.test(ownerId)) {
+    throw new ConfigError(`DISCORD_OWNER_ID "${ownerId}" isn't a Discord user ID.`, "It's a long number: Developer Mode → right-click your name → Copy User ID.");
+  }
+  return { token, ownerId };
+}
+
 /** A positive dollar amount from the environment, or the default. */
 function dollars(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const raw = env[name]?.trim();
@@ -117,6 +141,7 @@ function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const telegram = readTelegram(env);
+  const discord = readDiscord(env);
   const githubToken = required(
     env,
     "GITHUB_TOKEN",
@@ -146,6 +171,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   return {
     ...(telegram === undefined ? {} : { telegram }),
+    ...(discord === undefined ? {} : { discord }),
     githubToken,
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),

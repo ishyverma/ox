@@ -9,6 +9,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import type { Channel, Message } from "./channels/channel.js";
+import { DiscordChannel } from "./channels/discord.js";
 import { TelegramChannel } from "./channels/telegram.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
@@ -38,6 +39,7 @@ const HELP = `Send me a task and I'll open a pull request.
 export function channelsFor(config: Config): Channel[] {
   const channels: Channel[] = [];
   if (config.telegram) channels.push(new TelegramChannel(config.telegram.token, config.telegram.ownerId));
+  if (config.discord) channels.push(new DiscordChannel(config.discord.token, config.discord.ownerId));
   return channels;
 }
 
@@ -47,7 +49,7 @@ async function main(): Promise<void> {
   if (channels.length === 0) {
     throw new ConfigError(
       "The daemon needs a chat app to listen on, and none is set up.",
-      "Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID, or use `ox task` and `ox dashboard` without one.",
+      "Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID, or DISCORD_BOT_TOKEN and DISCORD_OWNER_ID — or use `ox task` and `ox dashboard` without either.",
     );
   }
 
