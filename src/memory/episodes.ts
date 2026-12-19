@@ -1,0 +1,165 @@
+/** The record of every task, and what GitHub later said about it. */
+import { newId, now, type Db } from "./db.js";
+
+export type Status = "running" | "answered" | "shipped" | "failed" | "abandoned";
+export type Verdict = "merged_clean" | "merged_edited" | "closed" | "reverted" | "open";
+
+export interface Episode {
+  id: string;
+  repo: string;
+  request: string;
+  status: Status;
+  branch?: string;
+  prNumber?: number;
+  prUrl?: string;
+  summary?: string;
+  error?: string;
+  inputTokens: number;
+  outputTokens: number;
+  startedAt: string;
+  endedAt?: string;
+  verdict?: Verdict;
+}
+
+interface Row {
+  id: string;
+  repo: string;
+  request: string;
+  status: Status;
+  branch: string | null;
+  pr_number: number | null;
+  pr_url: string | null;
+  summary: string | null;
+  error: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  started_at: string;
+  ended_at: string | null;
+  verdict?: Verdict | null;
+}
+
+const toEpisode = (row: Row): Episode => ({
+  id: row.id,
+  repo: row.repo,
+  request: row.request,
+  status: row.status,
+  ...(row.branch === null ? {} : { branch: row.branch }),
+  ...(row.pr_number === null ? {} : { prNumber: row.pr_number }),
+  ...(row.pr_url === null ? {} : { prUrl: row.pr_url }),
+  ...(row.summary === null ? {} : { summary: row.summary }),
+  ...(row.error === null ? {} : { error: row.error }),
+  inputTokens: row.input_tokens,
+  outputTokens: row.output_tokens,
+  startedAt: row.started_at,
+  ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
+  ...(row.verdict === null || row.verdict === undefined ? {} : { verdict: row.verdict }),
+});
+
+export class Episodes {
+  constructor(private readonly db: Db) {}
+
+  start(repo: string, request: string): Episode {
+    const id = newId("ep");
+    const at = now();
+    this.db
+      .prepare("INSERT INTO episodes (id, repo, request, status, started_at) VALUES (?, ?, ?, 'running', ?)")
+      .run(id, repo, request, at);
+    return { id, repo, request, status: "running", inputTokens: 0, outputTokens: 0, startedAt: at };
+  }
+
+  finish(
+    id: string,
+    patch: { status: Status; summary?: string; error?: string; prNumber?: number; prUrl?: string; branch?: string; inputTokens?: number; outputTokens?: number },
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE episodes
+            SET status = ?, summary = ?, error = ?, pr_number = ?, pr_url = ?, branch = ?,
+                input_tokens = ?, output_tokens = ?, ended_at = ?
+          WHERE id = ?`,
+      )
+      .run(
+        patch.status,
+        patch.summary ?? null,
+        patch.error ?? null,
+        patch.prNumber ?? null,
+        patch.prUrl ?? null,
+        patch.branch ?? null,
+        patch.inputTokens ?? 0,
+        patch.outputTokens ?? 0,
+        now(),
+        id,
+      );
+  }
+
+  get(id: string): Episode | undefined {
+    const row = this.db
+      .prepare("SELECT e.*, o.verdict AS verdict FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id WHERE e.id = ?")
+      .get(id) as unknown as Row | undefined;
+    return row ? toEpisode(row) : undefined;
+  }
+
+  recent(limit = 50, repo?: string): Episode[] {
+    const sql = `SELECT e.*, o.verdict AS verdict
+                   FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id
+                  ${repo ? "WHERE e.repo = ?" : ""}
+                  ORDER BY e.started_at DESC LIMIT ?`;
+    const rows = (repo ? this.db.prepare(sql).all(repo, limit) : this.db.prepare(sql).all(limit)) as unknown as Row[];
+    return rows.map(toEpisode);
+  }
+
+  /** Shipped pull requests whose fate is not yet settled. */
+  awaitingVerdict(): Episode[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.*, o.verdict AS verdict
+           FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id
+          WHERE e.status = 'shipped' AND e.pr_number IS NOT NULL
+            AND (o.verdict IS NULL OR o.verdict = 'open')
+          ORDER BY e.started_at DESC LIMIT 50`,
+      )
+      .all() as unknown as Row[];
+    return rows.map(toEpisode);
+  }
+
+  recordVerdict(episodeId: string, verdict: Verdict, humanDiff?: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO outcomes (episode_id, verdict, human_diff, checked_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (episode_id) DO UPDATE SET verdict = excluded.verdict, human_diff = excluded.human_diff, checked_at = excluded.checked_at`,
+      )
+      .run(episodeId, verdict, humanDiff ?? null, now());
+  }
+
+  /** The numbers the dashboard leads with. */
+  stats(repo?: string): {
+    total: number;
+    shipped: number;
+    merged: number;
+    asked: number;
+    failed: number;
+    inputTokens: number;
+    outputTokens: number;
+  } {
+    const where = repo ? "WHERE e.repo = ?" : "";
+    const sql = `SELECT
+        COUNT(*)                                                            AS total,
+        SUM(CASE WHEN e.status = 'shipped' THEN 1 ELSE 0 END)               AS shipped,
+        SUM(CASE WHEN o.verdict IN ('merged_clean','merged_edited') THEN 1 ELSE 0 END) AS merged,
+        SUM(CASE WHEN e.status = 'answered' THEN 1 ELSE 0 END)              AS asked,
+        SUM(CASE WHEN e.status = 'failed' THEN 1 ELSE 0 END)                AS failed,
+        COALESCE(SUM(e.input_tokens), 0)                                    AS input_tokens,
+        COALESCE(SUM(e.output_tokens), 0)                                   AS output_tokens
+      FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id ${where}`;
+    const row = (repo ? this.db.prepare(sql).get(repo) : this.db.prepare(sql).get()) as unknown as Record<string, number | null>;
+    return {
+      total: row.total ?? 0,
+      shipped: row.shipped ?? 0,
+      merged: row.merged ?? 0,
+      asked: row.asked ?? 0,
+      failed: row.failed ?? 0,
+      inputTokens: row.input_tokens ?? 0,
+      outputTokens: row.output_tokens ?? 0,
+    };
+  }
+}
