@@ -1,0 +1,85 @@
+/**
+ * The loop that makes ox improve.
+ *
+ * Memory alone is not learning. Learning needs a signal that says which notes
+ * were any good, and GitHub provides one for free: a pull request is merged,
+ * merged after edits, or closed. Most agents never read that grade.
+ *
+ *   merged, untouched   → the notes it used were right     → credit them
+ *   merged after edits  → nearly right; the human's commits are the correction
+ *   closed unmerged     → wrong                            → blame them
+ *
+ * A note that keeps preceding failures is retired. Memory that only grows
+ * becomes noise, and an agent trusting a stale note is confidently wrong,
+ * which is worse than one with no memory at all.
+ */
+import type { GitHub } from "../github.js";
+import type { Episodes, Verdict } from "./episodes.js";
+import type { MemoryStore } from "./store.js";
+
+/** Blamed this many times, with nothing to show for it, and a note is retired. */
+export const RETIRE_AFTER = 3;
+
+export interface Swept {
+  checked: number;
+  settled: { episodeId: string; verdict: Verdict }[];
+  retired: string[];
+}
+
+/** Reads the verdict from the pull request's state and its commit count. */
+export function verdictOf(state: "open" | "merged" | "closed", commits: number): Verdict {
+  if (state === "open") return "open";
+  if (state === "closed") return "closed";
+  // ox commits exactly once. More than one by merge time means a human pushed
+  // on top, so it was nearly right rather than right.
+  return commits > 1 ? "merged_edited" : "merged_clean";
+}
+
+export const helpedBy = (verdict: Verdict): boolean | undefined => {
+  if (verdict === "merged_clean") return true;
+  if (verdict === "closed" || verdict === "reverted") return false;
+  // merged_edited is deliberately neither: it was useful enough to merge, and
+  // wrong enough to need fixing. Counting it either way would teach a lie.
+  return undefined;
+};
+
+/**
+ * Checks every shipped pull request whose fate is unknown, credits or blames
+ * the notes those tasks used, and retires the ones that keep being wrong.
+ */
+export async function sweep(github: GitHub, episodes: Episodes, memories: MemoryStore, repos: Record<string, string>): Promise<Swept> {
+  const swept: Swept = { checked: 0, settled: [], retired: [] };
+
+  for (const episode of episodes.awaitingVerdict()) {
+    const full = repos[episode.repo];
+    if (!full || episode.prNumber === undefined) continue;
+    const slug = full.replace("https://github.com/", "");
+    swept.checked += 1;
+
+    let verdict: Verdict;
+    try {
+      const state = await github.pullState(slug, episode.prNumber);
+      verdict = verdictOf(state.state, state.commits);
+    } catch {
+      // A pull request we cannot read tells us nothing; try again next sweep.
+      continue;
+    }
+
+    episodes.recordVerdict(episode.id, verdict);
+    if (verdict === "open") continue;
+    swept.settled.push({ episodeId: episode.id, verdict });
+
+    const helped = helpedBy(verdict);
+    if (helped !== undefined) memories.settle(episode.id, helped);
+  }
+
+  // Retire what keeps being wrong. Retiring, not deleting: the record of
+  // having been wrong is itself worth keeping.
+  for (const memory of memories.list()) {
+    if (memory.hurt >= RETIRE_AFTER && memory.hurt > memory.helped) {
+      memories.retire(memory.id, `followed by ${memory.hurt} rejected pull request(s)`);
+      swept.retired.push(memory.id);
+    }
+  }
+  return swept;
+}

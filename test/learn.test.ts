@@ -1,0 +1,106 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test, vi } from "vitest";
+import type { GitHub } from "../src/github.js";
+import { openDb } from "../src/memory/db.js";
+import { Episodes } from "../src/memory/episodes.js";
+import { helpedBy, RETIRE_AFTER, sweep, verdictOf } from "../src/memory/learn.js";
+import { MemoryStore } from "../src/memory/store.js";
+
+const fresh = () => {
+  const db = openDb(join(mkdtempSync(join(tmpdir(), "ox-learn-")), "ox.db"));
+  return { episodes: new Episodes(db), memories: new MemoryStore(db) };
+};
+
+const repos = { dply: "https://github.com/ishyverma/dply" };
+
+test("reads the grade from the pull request's state and commit count", () => {
+  // ox commits once. More by merge time means a human pushed a correction.
+  expect(verdictOf("merged", 1)).toBe("merged_clean");
+  expect(verdictOf("merged", 3)).toBe("merged_edited");
+  expect(verdictOf("closed", 1)).toBe("closed");
+  expect(verdictOf("open", 1)).toBe("open");
+});
+
+test("a merge after human edits counts neither way", () => {
+  expect(helpedBy("merged_clean")).toBe(true);
+  expect(helpedBy("closed")).toBe(false);
+  expect(helpedBy("reverted")).toBe(false);
+  // Useful enough to merge, wrong enough to need fixing. Counting it either
+  // way would teach a lie.
+  expect(helpedBy("merged_edited")).toBeUndefined();
+  expect(helpedBy("open")).toBeUndefined();
+});
+
+test("a merged pull request credits the notes that task used", async () => {
+  const { episodes, memories } = fresh();
+  const note = memories.save({ repo: "dply", kind: "command", subject: "tests", body: "pnpm test" });
+  const episode = episodes.start("dply", "fix the test");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 7, prUrl: "x" });
+  memories.noteRecall(episode.id, [note]);
+
+  const github = { pullState: vi.fn(async () => ({ state: "merged" as const, commits: 1 })) } as unknown as GitHub;
+  const swept = await sweep(github, episodes, memories, repos);
+
+  expect(swept.settled).toEqual([{ episodeId: episode.id, verdict: "merged_clean" }]);
+  expect(memories.get(note.id)?.helped).toBe(1);
+  expect(episodes.get(episode.id)?.verdict).toBe("merged_clean");
+});
+
+test("a closed pull request blames them", async () => {
+  const { episodes, memories } = fresh();
+  const note = memories.save({ repo: "dply", kind: "convention", subject: "style", body: "wrong guess" });
+  const episode = episodes.start("dply", "do a thing");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 8 });
+  memories.noteRecall(episode.id, [note]);
+
+  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, commits: 1 })) } as unknown as GitHub;
+  await sweep(github, episodes, memories, repos);
+  expect(memories.get(note.id)?.hurt).toBe(1);
+});
+
+test("a note that keeps being wrong is retired, not deleted", async () => {
+  const { episodes, memories } = fresh();
+  const note = memories.save({ repo: "dply", kind: "convention", subject: "style", body: "wrong guess" });
+  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, commits: 1 })) } as unknown as GitHub;
+
+  for (let i = 0; i < RETIRE_AFTER; i++) {
+    const episode = episodes.start("dply", `attempt ${i}`);
+    episodes.finish(episode.id, { status: "shipped", prNumber: 100 + i });
+    memories.noteRecall(episode.id, [note]);
+    await sweep(github, episodes, memories, repos);
+  }
+
+  expect(memories.get(note.id)?.retiredAt).toBeDefined();
+  expect(memories.recall("dply", "style")).toEqual([]);
+  // Kept, because having been wrong is worth remembering.
+  expect(memories.list("dply", true)).toHaveLength(1);
+});
+
+test("a pull request still open settles nothing", async () => {
+  const { episodes, memories } = fresh();
+  const note = memories.save({ repo: "dply", kind: "command", subject: "tests", body: "pnpm test" });
+  const episode = episodes.start("dply", "x");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 9 });
+  memories.noteRecall(episode.id, [note]);
+
+  const github = { pullState: vi.fn(async () => ({ state: "open" as const, commits: 1 })) } as unknown as GitHub;
+  const swept = await sweep(github, episodes, memories, repos);
+  expect(swept.settled).toEqual([]);
+  expect(memories.get(note.id)?.helped).toBe(0);
+  // Still on the list, so the next sweep checks it again.
+  expect(episodes.awaitingVerdict()).toHaveLength(1);
+});
+
+test("a pull request that cannot be read is retried later, not guessed at", async () => {
+  const { episodes, memories } = fresh();
+  const episode = episodes.start("dply", "x");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 10 });
+
+  const github = { pullState: vi.fn(async () => { throw new Error("404"); }) } as unknown as GitHub;
+  const swept = await sweep(github, episodes, memories, repos);
+  expect(swept.settled).toEqual([]);
+  expect(episodes.get(episode.id)?.verdict).toBeUndefined();
+  expect(episodes.awaitingVerdict()).toHaveLength(1);
+});
