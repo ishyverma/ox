@@ -1,5 +1,5 @@
 {
-  "name": "errand",
+  "name": "ox",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "bin": {
-    "errand": "./dist/index.js"
+    "ox": "./dist/index.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

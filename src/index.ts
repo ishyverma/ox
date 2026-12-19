@@ -32,7 +32,7 @@ async function main(): Promise<void> {
 
   const setup = await ensureSetup(client, config);
   const name = await telegram.whoAmI();
-  console.log(`errand is listening as @${name}`);
+  console.log(`ox is listening as @${name}`);
   console.log(`  repositories: ${Object.keys(config.repos).join(", ")}`);
   console.log(`  budget: $${config.budget.toFixed(2)} a task`);
   console.log(`  web access: ${config.web ? "on" : "off"}`);
@@ -195,7 +195,7 @@ async function run(deps: Deps, message: Incoming, task: Task, text: string): Pro
   if (outcome === "over-budget") {
     await telegram.send(
       message.chatId,
-      `That task hit its $${deps.config.budget.toFixed(2)} cap and stopped. Raise ERRAND_BUDGET if it needs more room.`,
+      `That task hit its $${deps.config.budget.toFixed(2)} cap and stopped. Raise OX_BUDGET if it needs more room.`,
       lastMessageId,
     );
   } else if (outcome === "stopped") {

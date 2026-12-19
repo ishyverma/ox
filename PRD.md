@@ -1,6 +1,7 @@
-# errand — product requirements
+# ox — product requirements
 
-**Status:** not built yet. Written 19 December 2026. `errand` is a working name.
+**Status:** the bridge and the agent are written; no task has run end to end
+yet. Written 19 December 2026. `ox` is a working name.
 
 Message it on Telegram. It works in your repository and sends back a pull
 request. You run it yourself, on your own keys, and it learns how your code
@@ -20,7 +21,7 @@ in a terminal or an IDE, which means they live where you are sitting. The jobs
 that need doing occur to you somewhere else: on a walk, in a meeting, reading a
 bug report on your phone at night.
 
-errand closes that gap. The task arrives the moment you think of it, from
+ox closes that gap. The task arrives the moment you think of it, from
 wherever you are, and the work happens without you.
 
 The second problem is that a coding agent that doesn't remember is a colleague
@@ -38,18 +39,18 @@ approve a pull request than open a laptop.
 than fixes. A triage message — "look at #214 and open a PR if it's simple" —
 is worth a lot when it costs one sentence.
 
-**Not for:** teams that need audit trails, approval chains or seats. errand has
+**Not for:** teams that need audit trails, approval chains or seats. ox has
 no accounts, no dashboard and no multi-user model. One person, their keys,
 their repositories.
 
-## 3. What errand promises
+## 3. What ox promises
 
 1. **One message is the whole interface.** No dashboard, no web app, no CLI
    required. You send a sentence; you get a pull request link.
 2. **It never pushes to your main branch.** Every change arrives as a branch and
    a pull request. You review it like anyone else's work.
 3. **It runs on your account.** Your Anthropic key, your GitHub token, your
-   repositories. There is no errand service, no errand database, nothing of
+   repositories. There is no ox service, no ox database, nothing of
    yours on anybody's server but Anthropic's and GitHub's — the two you were
    already using.
 4. **It tells you what it did, in the thread.** Progress while it works, the
@@ -62,14 +63,14 @@ their repositories.
 ## 4. How it works
 
 ```
-Telegram  ──►  errand bridge  ──►  Managed Agents session
+Telegram  ──►  ox bridge  ──►  Managed Agents session
 (your phone)   (your machine)      (Anthropic-hosted sandbox)
                                      │
                                      ├─ bash, file edits, tests
                                      ├─ git clone / branch / push   (your GitHub token, via a vault)
                                      └─ memory store                (what it has learned about the repo)
                                      │
-Telegram  ◄──  errand bridge  ◄──────┘
+Telegram  ◄──  ox bridge  ◄──────┘
 (PR link)      (streams events)
 ```
 
@@ -149,11 +150,13 @@ them together. A user supplies three things and nothing else:
 | A GitHub token | clone, push, open pull requests | a Managed Agents vault, not the container |
 | A Telegram bot token | the chat front end | the bridge's own environment |
 
-The agent is defined as **version-controlled files synced with `ant apply`**, so
-the prompt and tool configuration are reviewable in git like the rest of the
-code — not buried in an API call nobody can read. Improving the agent is a pull
-request against this repository, which is what makes the open-source part real
-rather than decorative.
+The agent's prompt and tool configuration live in `src/prompt.ts` and
+`src/setup.ts`, reviewable in git like the rest of the code rather than buried in
+an API call nobody can read. `pnpm setup` creates them once and updates the
+stored agent in place afterwards, keeping its ID so versions stay comparable.
+Improving the agent is a pull request against this repository, which is what
+makes the open-source part real rather than decorative. (Defining them as
+`ant apply` files instead would also work, and may be worth moving to.)
 
 Only you can talk to your bot: the bridge answers one allow-listed Telegram
 user ID and ignores everyone else.
@@ -165,8 +168,8 @@ user ID and ignores everyone else.
   same bridge. WhatsApp needs either a Meta business account, app review and a
   dedicated number, or a library that risks your number being banned — so it
   waits until the rest works.
-- **Being a general assistant.** Email, calendar and errands-in-the-real-sense
-  are a different product. This one touches repositories.
+- **Being a general assistant.** Email, calendar and real-world errands are a
+  different product. This one touches repositories.
 - **Autonomy past the pull request.** It does not merge, deploy, or push to a
   default branch. Review is the safety model and removing it removes the product.
 - **Many users.** One person per install.
@@ -184,9 +187,10 @@ user ID and ignores everyone else.
 ## 10. Roadmap
 
 ### Phase 0 — One task, end to end
-- [ ] The agent definition: prompt, toolset, permissions, as `ant apply` files
-- [ ] A vault holding the GitHub token, so the container never sees it directly
-- [ ] The bridge: Telegram long-poll in, session events out, one allow-listed user
+- [x] The agent definition: prompt, toolset, permissions (`src/prompt.ts`, `src/setup.ts`)
+- [x] A vault holding the GitHub token, so the container never sees it directly
+- [x] The bridge: Telegram long-poll in, session events out, one allow-listed user
+- [x] A dollar cap on every session, so one task can't run away
 - [ ] Clone → branch → edit → test → push → PR, on one real repository
 - [ ] Prove it from a phone, away from the desk. That's the whole thesis
 
@@ -194,7 +198,6 @@ user ID and ignores everyone else.
 - [ ] Thread per task; reply in a thread to iterate on the same session
 - [ ] Progress while it works, not silence then a wall of text
 - [ ] `/repos`, `/cancel`, `/status`
-- [ ] A session budget, so a runaway task stops at a number you set
 - [ ] Setup that a stranger can follow: one doc, three tokens, no guessing
 
 ### Phase 2 — It learns
@@ -207,7 +210,7 @@ user ID and ignores everyone else.
 ### Phase 3 — Reach
 - [ ] Slack and Discord on the same bridge
 - [ ] Triage from an issue link
-- [ ] Scheduled errands, via deployments ("every Monday, check for stale deps")
+- [ ] Scheduled work, via deployments ("every Monday, check for stale deps")
 - [ ] WhatsApp, done properly
 
 ### Phase 4 — Later
@@ -240,7 +243,7 @@ does what you asked and stops, not one that fills your queue.
 
 ## 12. Open questions
 
-- The name. `errand` is a placeholder.
+- The name. `ox` is a placeholder.
 - Does the bridge run on a laptop, a Raspberry Pi, or a small VPS? It must be
   reachable whenever you message it, which argues against a laptop.
 - One session per task, or one long-lived session per repository? Sessions

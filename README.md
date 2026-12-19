@@ -1,20 +1,20 @@
-# errand
+# ox
 
 Message a coding agent on Telegram. It works in your repository and sends back
 a pull request.
 
-`errand` is a working name, and this is an early prototype: the pieces are
+`ox` is a working name, and this is an early prototype: the pieces are
 written and typecheck, but it has not yet run a task end to end against a real
 repository. Don't point it at anything you care about yet.
 
 ```
 you:     dply: the cron error message says "1 parts" when it should say "1 part"
-errand:  Looking at cron.ts…
-errand:  Fixed the pluralisation and added a test for it.
+ox:  Looking at cron.ts…
+ox:  Fixed the pluralisation and added a test for it.
          https://github.com/ishyverma/dply/pull/7
 ```
 
-You run it yourself. There is no errand service, no account and no database —
+You run it yourself. There is no ox service, no account and no database —
 your Anthropic credentials, your GitHub token, your repositories.
 
 ## How it works
@@ -35,7 +35,7 @@ code the agent wrote — cannot read it.
 - Node.js 22 or later, and pnpm
 - An Anthropic account with Managed Agents access
 - A Telegram bot token, from [@BotFather](https://t.me/botfather)
-- A GitHub token for the repositories errand may touch
+- A GitHub token for the repositories ox may touch
 
 ## Setting it up
 
@@ -47,7 +47,7 @@ pnpm build && pnpm start
 ```
 
 `pnpm setup` is safe to run again: it reuses anything it already made, recorded
-in `errand-setup.json`. Run it after changing the prompt to push the new version
+in `ox-setup.json`. Run it after changing the prompt to push the new version
 to the stored agent.
 
 Then message your bot:
@@ -65,13 +65,13 @@ Reply to one of its messages to carry on the same task. `/repos`, `/status`,
 | Variable | What it does | Default |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | The bot you message | required |
-| `TELEGRAM_OWNER_ID` | The only user errand answers | required |
+| `TELEGRAM_OWNER_ID` | The only user ox answers | required |
 | `GITHUB_TOKEN` | Clone, push, open pull requests | required |
-| `ERRAND_REPOS` | Repositories it may work in | required |
-| `ERRAND_DEFAULT_REPO` | Used when a task names none | the only repo, if there is one |
-| `ERRAND_BUDGET` | Dollars one task may spend | `2` |
-| `ERRAND_WEB` | Let the agent read the web | `false` |
-| `ERRAND_STATE` | Where chat threads are remembered | `errand-state.json` |
+| `OX_REPOS` | Repositories it may work in | required |
+| `OX_DEFAULT_REPO` | Used when a task names none | the only repo, if there is one |
+| `OX_BUDGET` | Dollars one task may spend | `2` |
+| `OX_WEB` | Let the agent read the web | `false` |
+| `OX_STATE` | Where chat threads are remembered | `ox-state.json` |
 
 The GitHub token wants **Contents: Read and write** and **Pull requests: Read
 and write**, limited to the repositories you list. Nothing else.
@@ -107,7 +107,7 @@ nothing trains a model. Credentials are never written to it.
   through it. Don't paste secrets at your bot.
 - **Managed Agents is in beta.** It bills session runtime on top of tokens, and
   keeps session history — including your code — until you delete it. It isn't
-  available under Zero Data Retention or a HIPAA BAA. `ERRAND_BUDGET` caps what
+  available under Zero Data Retention or a HIPAA BAA. `OX_BUDGET` caps what
   one task may spend; it does not cap what a month may spend.
 - **One person per install.** Messages from anyone else are ignored without a
   reply.

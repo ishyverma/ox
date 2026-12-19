@@ -1,5 +1,5 @@
 /**
- * The smallest Telegram client errand needs: long-poll for messages, send
+ * The smallest Telegram client ox needs: long-poll for messages, send
  * replies. Written against the Bot API directly so the project keeps one
  * dependency, which matters for something that holds a token to your repos.
  */
@@ -10,7 +10,7 @@ export interface Incoming {
   fromId: number;
   messageId: number;
   text: string;
-  /** Set when the message is a reply, which is how errand follows a task. */
+  /** Set when the message is a reply, which is how ox follows a task. */
   replyToMessageId?: number;
 }
 
@@ -66,7 +66,7 @@ export class Telegram {
     );
     const found: Incoming[] = [];
     for (const update of updates) {
-      // Acknowledge every update, including ones errand ignores, or Telegram resends it.
+      // Acknowledge every update, including ones ox ignores, or Telegram resends it.
       this.offset = Math.max(this.offset, update.update_id + 1);
       const message = update.message;
       if (!message?.text || message.from === undefined) continue;

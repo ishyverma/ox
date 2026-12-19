@@ -11,7 +11,7 @@ import { SYSTEM_PROMPT } from "./prompt.js";
 /** GitHub's hosted MCP server. The vault credential is keyed to this URL. */
 export const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 export const MODEL = "claude-opus-5-5";
-const SETUP_FILE = "errand-setup.json";
+const SETUP_FILE = "ox-setup.json";
 
 export interface Setup {
   environmentId: string;
@@ -56,7 +56,7 @@ export async function ensureSetup(client: Anthropic, config: Config, path = SETU
     existing?.environmentId ??
     (await (async () => {
       const environment = await client.beta.environments.create({
-        name: "errand",
+        name: "ox",
         config: {
           type: "cloud",
           // Package managers so the agent can install what a project needs to build.
@@ -70,7 +70,7 @@ export async function ensureSetup(client: Anthropic, config: Config, path = SETU
   const vaultId =
     existing?.vaultId ??
     (await (async () => {
-      const vault = await client.beta.vaults.create({ display_name: "errand" });
+      const vault = await client.beta.vaults.create({ display_name: "ox" });
       // The token never enters the sandbox: Anthropic adds it to MCP calls at egress.
       await client.beta.vaults.credentials.create(vault.id, {
         display_name: "GitHub",
@@ -84,7 +84,7 @@ export async function ensureSetup(client: Anthropic, config: Config, path = SETU
   let agentVersion: number | undefined = existing?.agentVersion;
   if (agentId === undefined || agentVersion === undefined) {
     const agent = await client.beta.agents.create({
-      name: "errand",
+      name: "ox",
       model: MODEL,
       system: SYSTEM_PROMPT,
       mcp_servers: [{ type: "url", name: "github", url: GITHUB_MCP_URL }],
@@ -100,8 +100,8 @@ export async function ensureSetup(client: Anthropic, config: Config, path = SETU
   for (const [name, url] of Object.entries(config.repos)) {
     if (memory[name]) continue;
     const store = await client.beta.memoryStores.create({
-      name: `errand: ${name}`,
-      description: `What errand has learned about the ${repoName(url)} repository: how to build, test and lint it, where things live, conventions inferred from the code, corrections the owner has given, and mistakes already made. Read before starting a task in this repository.`,
+      name: `ox: ${name}`,
+      description: `What ox has learned about the ${repoName(url)} repository: how to build, test and lint it, where things live, conventions inferred from the code, corrections the owner has given, and mistakes already made. Read before starting a task in this repository.`,
     });
     memory[name] = store.id;
     say(`memory store for ${name}: ${store.id}`);
@@ -126,7 +126,7 @@ export async function updateAgent(client: Anthropic, config: Config, setup: Setu
 async function main(): Promise<void> {
   const config = loadConfig();
   const client = new Anthropic();
-  console.log("Setting up errand.");
+  console.log("Setting up ox.");
   const existing = readSetup();
   const setup = await ensureSetup(client, config);
   if (existing?.agentId) {

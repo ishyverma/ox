@@ -1,5 +1,5 @@
 node_modules/
 dist/
 .env
-errand-state.json
-errand-setup.json
+ox-state.json
+ox-setup.json

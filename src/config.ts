@@ -1,13 +1,13 @@
-/** Everything errand needs to run, read from the environment once at startup. */
+/** Everything ox needs to run, read from the environment once at startup. */
 
 export interface Config {
   /** Telegram bot token, from @BotFather. */
   telegramToken: string;
-  /** The only Telegram user allowed to give errand work. */
+  /** The only Telegram user allowed to give ox work. */
   ownerId: number;
   /** A GitHub token that can read the repos and push branches to them. */
   githubToken: string;
-  /** Repositories errand may work in, by short name. */
+  /** Repositories ox may work in, by short name. */
   repos: Record<string, string>;
   /** The repo used when a task doesn't name one. */
   defaultRepo?: string;
@@ -44,7 +44,7 @@ export function repoName(url: string): string {
   return url.split("/").at(-1)!.toLowerCase();
 }
 
-/** Reads ERRAND_REPOS: "ishyverma/dply, ishyverma/errand" or "web=me/site, api=me/api". */
+/** Reads OX_REPOS: "ishyverma/dply, ishyverma/ox" or "web=me/site, api=me/api". */
 export function parseRepos(raw: string): Record<string, string> {
   const repos: Record<string, string> = {};
   for (const entry of raw.split(",").map((part) => part.trim()).filter(Boolean)) {
@@ -71,17 +71,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const githubToken = required(
     env,
     "GITHUB_TOKEN",
-    "Create a fine-grained token with Contents: Read and write on the repositories errand may work in.",
+    "Create a fine-grained token with Contents: Read and write on the repositories ox may work in.",
   );
-  const repos = parseRepos(required(env, "ERRAND_REPOS", 'List the repositories errand may work in, such as "ishyverma/dply".'));
+  const repos = parseRepos(required(env, "OX_REPOS", 'List the repositories ox may work in, such as "ishyverma/dply".'));
   if (Object.keys(repos).length === 0) {
-    throw new ConfigError("ERRAND_REPOS lists no repositories.", 'Give at least one, such as "ishyverma/dply".');
+    throw new ConfigError("OX_REPOS lists no repositories.", 'Give at least one, such as "ishyverma/dply".');
   }
 
-  const defaultRaw = env.ERRAND_DEFAULT_REPO?.trim().toLowerCase();
+  const defaultRaw = env.OX_DEFAULT_REPO?.trim().toLowerCase();
   if (defaultRaw !== undefined && !repos[defaultRaw]) {
     throw new ConfigError(
-      `ERRAND_DEFAULT_REPO "${defaultRaw}" isn't one of the repositories in ERRAND_REPOS.`,
+      `OX_DEFAULT_REPO "${defaultRaw}" isn't one of the repositories in OX_REPOS.`,
       `Use one of: ${Object.keys(repos).join(", ")}.`,
     );
   }
@@ -89,10 +89,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const only = Object.keys(repos).length === 1 ? Object.keys(repos)[0] : undefined;
   const defaultRepo = defaultRaw ?? only;
 
-  const budgetRaw = env.ERRAND_BUDGET?.trim() ?? "2";
+  const budgetRaw = env.OX_BUDGET?.trim() ?? "2";
   const budget = Number(budgetRaw);
   if (!Number.isFinite(budget) || budget <= 0) {
-    throw new ConfigError(`ERRAND_BUDGET "${budgetRaw}" isn't an amount in dollars.`, "Use a number, such as 2.");
+    throw new ConfigError(`OX_BUDGET "${budgetRaw}" isn't an amount in dollars.`, "Use a number, such as 2.");
   }
 
   return {
@@ -102,7 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
     budget,
-    web: /^(1|true|yes)$/i.test(env.ERRAND_WEB?.trim() ?? ""),
-    statePath: env.ERRAND_STATE?.trim() || "errand-state.json",
+    web: /^(1|true|yes)$/i.test(env.OX_WEB?.trim() ?? ""),
+    statePath: env.OX_STATE?.trim() || "ox-state.json",
   };
 }

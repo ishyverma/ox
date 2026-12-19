@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { parseMessage, slugOf, titleOf } from "../src/parse.js";
 import { split } from "../src/telegram.js";
 
-const repos = ["dply", "errand"];
+const repos = ["dply", "ox"];
 
 test("reads a repository named at the front of a message", () => {
   expect(parseMessage("dply: fix the flaky test", repos)).toEqual({ kind: "task", repo: "dply", text: "fix the flaky test" });
@@ -15,7 +15,7 @@ test("reads a repository named at the front of a message", () => {
 
 test("reads commands, with or without the bot's name", () => {
   expect(parseMessage("/status", repos)).toEqual({ kind: "command", command: "status", text: "" });
-  expect(parseMessage("/repos@errand_bot", repos)).toEqual({ kind: "command", command: "repos", text: "" });
+  expect(parseMessage("/repos@ox_bot", repos)).toEqual({ kind: "command", command: "repos", text: "" });
   expect(parseMessage("/cancel now", repos)).toEqual({ kind: "command", command: "cancel", text: "now" });
 });
 
