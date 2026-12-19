@@ -118,6 +118,22 @@ export const MIGRATIONS: readonly { version: number; why: string; sql: string }[
     sql: `ALTER TABLE episodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';
           ALTER TABLE memories ADD COLUMN graduated_pr INTEGER;`,
   },
+  {
+    version: 4,
+    why: "remember which chat message belongs to which task, with ids stored as text",
+    // Rebuilt rather than altered: nothing has ever written to it, and its
+    // integer message id would corrupt Discord's 19-digit ids, which are past
+    // what a JavaScript number holds exactly.
+    sql: `DROP TABLE IF EXISTS threads;
+          CREATE TABLE threads (
+            channel    TEXT NOT NULL,
+            chat       TEXT NOT NULL,
+            message    TEXT NOT NULL,
+            episode_id TEXT NOT NULL REFERENCES episodes (id),
+            PRIMARY KEY (channel, chat, message)
+          );
+          CREATE INDEX IF NOT EXISTS threads_episode ON threads (episode_id);`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((latest, step) => Math.max(latest, step.version), 1);

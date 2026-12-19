@@ -183,6 +183,21 @@ export class Episodes {
       .all(repo, limit) as unknown as { request: string; diff: string; at: string }[];
   }
 
+  /** Records that a chat message belongs to a task, so a reply to it can continue the task. */
+  link(channel: string, chat: string, message: string, episodeId: string): void {
+    this.db
+      .prepare("INSERT OR REPLACE INTO threads (channel, chat, message, episode_id) VALUES (?, ?, ?, ?)")
+      .run(channel, chat, message, episodeId);
+  }
+
+  /** The task a replied-to message belongs to, if ox sent it or was sent it. */
+  byMessage(channel: string, chat: string, message: string): Episode | undefined {
+    const row = this.db
+      .prepare("SELECT episode_id AS id FROM threads WHERE channel = ? AND chat = ? AND message = ?")
+      .get(channel, chat, message) as { id: string } | undefined;
+    return row ? this.get(row.id) : undefined;
+  }
+
   /** Dollars spent on tasks started since a moment: what a daily cap checks. */
   spentSince(iso: string): number {
     const row = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM episodes WHERE started_at >= ?").get(iso) as { spent: number };
