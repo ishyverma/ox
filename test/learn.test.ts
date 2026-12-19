@@ -7,6 +7,8 @@ import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
 import { helpedBy, RETIRE_AFTER, sweep, verdictOf } from "../src/memory/learn.js";
 import { MemoryStore } from "../src/memory/store.js";
+import { briefing } from "../src/agent.js";
+import { GitHub as RealGitHub } from "../src/github.js";
 
 const fresh = () => {
   const db = openDb(join(mkdtempSync(join(tmpdir(), "ox-learn-")), "ox.db"));
@@ -117,4 +119,65 @@ test("tasks cut off by a crash are marked failed at the next start", () => {
   // Finished work is left alone.
   expect(episodes.get(done.id)?.status).toBe("shipped");
   expect(episodes.reapOrphans()).toBe(0);
+});
+
+test("a merge after human edits keeps the human's diff, and the next task sees it", async () => {
+  const { episodes, memories } = fresh();
+  const episode = episodes.start("dply", "fix the plural in the cron error");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 11 });
+
+  const github = {
+    pullState: vi.fn(async () => ({ state: "merged" as const, commits: 2 })),
+    correctionDiff: vi.fn(async () => "--- src/cron.ts\n-  part\n+  parts"),
+  } as unknown as GitHub;
+  await sweep(github, episodes, memories, repos);
+
+  expect(episodes.get(episode.id)?.verdict).toBe("merged_edited");
+  const corrections = episodes.recentCorrections("dply");
+  expect(corrections).toHaveLength(1);
+  expect(corrections[0]?.diff).toContain("src/cron.ts");
+  // Another repository never sees it.
+  expect(episodes.recentCorrections("other")).toEqual([]);
+
+  const told = briefing("dply", [], corrections);
+  expect(told).toContain("The owner recently had to fix your work");
+  expect(told).toContain("fix the plural in the cron error");
+  expect(told).toContain("src/cron.ts");
+});
+
+test("failing to fetch the correction still records the verdict", async () => {
+  const { episodes, memories } = fresh();
+  const episode = episodes.start("dply", "x");
+  episodes.finish(episode.id, { status: "shipped", prNumber: 12 });
+  const github = {
+    pullState: vi.fn(async () => ({ state: "merged" as const, commits: 3 })),
+    correctionDiff: vi.fn(async () => { throw new Error("rate limited"); }),
+  } as unknown as GitHub;
+  await sweep(github, episodes, memories, repos);
+  expect(episodes.get(episode.id)?.verdict).toBe("merged_edited");
+  expect(episodes.recentCorrections("dply")).toEqual([]);
+});
+
+test("the correction is only what came after ox's own commit", async () => {
+  const calls: string[] = [];
+  const fetchImpl = vi.fn(async (url: string | URL) => {
+    const path = String(url).replace("https://api.github.com", "");
+    calls.push(path);
+    if (path.includes("/pulls/5/commits")) {
+      return Response.json([
+        { sha: "ox111", commit: { message: "ox: fix plural" } },
+        { sha: "me222", commit: { message: "use the existing helper\n\nlonger body" } },
+      ]);
+    }
+    if (path.endsWith("/commits/me222")) {
+      return Response.json({ files: [{ filename: "src/cron.ts", patch: "-a\n+b" }] });
+    }
+    return Response.json({ files: [{ filename: "SHOULD-NOT-APPEAR", patch: "x" }] });
+  }) as unknown as typeof fetch;
+
+  const diff = await new RealGitHub("t", fetchImpl).correctionDiff("me/dply", 5);
+  expect(diff).toContain("# use the existing helper");
+  expect(diff).toContain("--- src/cron.ts");
+  expect(diff).not.toContain("SHOULD-NOT-APPEAR");
+  expect(calls.some((path) => path.endsWith("/commits/ox111"))).toBe(false);
 });

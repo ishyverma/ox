@@ -51,7 +51,8 @@ export async function runTask(services: Services, repo: string, task: string, pr
   // so a later verdict can credit exactly these notes and no others.
   const recalled = memories.recall(repo, task);
   memories.noteRecall(episode.id, recalled);
-  progress.note(`recalled ${recalled.length} note(s)`);
+  const corrections = episodes.recentCorrections(repo);
+  progress.note(`recalled ${recalled.length} note(s), ${corrections.length} recent correction(s)`);
 
   try {
     const ref = await github.defaultBranch(slug);
@@ -59,7 +60,7 @@ export async function runTask(services: Services, repo: string, task: string, pr
       client,
       github,
       memories,
-      { repo, ref, task, episodeId: episode.id, recalled },
+      { repo, ref, task, episodeId: episode.id, recalled, corrections },
       progress,
       SYSTEM_PROMPT,
     );

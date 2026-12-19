@@ -147,6 +147,22 @@ export class Episodes {
       .run(episodeId, verdict, humanDiff ?? null, now());
   }
 
+  /**
+   * The most recent times a human corrected ox's work in this repository,
+   * newest first. These go into the next task's briefing: the cheapest way to
+   * learn from a correction is to be shown it.
+   */
+  recentCorrections(repo: string, limit = 3): { request: string; diff: string; at: string }[] {
+    return this.db
+      .prepare(
+        `SELECT e.request AS request, o.human_diff AS diff, o.checked_at AS at
+           FROM outcomes o JOIN episodes e ON e.id = o.episode_id
+          WHERE e.repo = ? AND o.verdict = 'merged_edited' AND o.human_diff IS NOT NULL AND o.human_diff <> ''
+          ORDER BY o.checked_at DESC LIMIT ?`,
+      )
+      .all(repo, limit) as unknown as { request: string; diff: string; at: string }[];
+  }
+
   /** Dollars spent on tasks started since a moment: what a daily cap checks. */
   spentSince(iso: string): number {
     const row = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM episodes WHERE started_at >= ?").get(iso) as { spent: number };

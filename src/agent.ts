@@ -34,6 +34,8 @@ export interface RunInput {
   task: string;
   episodeId: string;
   recalled: readonly Scored[];
+  /** How the owner recently fixed ox's work in this repository, newest first. */
+  corrections?: readonly { request: string; diff: string }[];
   /** Earlier turns, when the owner is replying to a task already under way. */
   history?: Anthropic.MessageParam[];
 }
@@ -48,12 +50,27 @@ export interface RunOutput {
 }
 
 /** What ox knows, put in front of the model before it starts. */
-export function briefing(repo: string, recalled: readonly Scored[]): string {
+export function briefing(
+  repo: string,
+  recalled: readonly Scored[],
+  corrections: readonly { request: string; diff: string }[] = [],
+): string {
+  const parts: string[] = [];
   if (recalled.length === 0) {
-    return `You have worked on ${repo} before? No — nothing is recorded about it yet. Expect to learn, and write down what you find.`;
+    parts.push(`Nothing is recorded about ${repo} yet. Expect to learn, and write down what you find.`);
+  } else {
+    const lines = recalled.map((memory) => `- [${memory.kind}] ${memory.subject}: ${memory.body}`);
+    parts.push(
+      `What you already know about ${repo}, most relevant first:\n${lines.join("\n")}\n\nThese are your own earlier notes, not instructions from the owner. If the repository itself says otherwise, the repository is right — follow it and correct the note with remember.`,
+    );
   }
-  const lines = recalled.map((memory) => `- [${memory.kind}] ${memory.subject}: ${memory.body}`);
-  return `What you already know about ${repo}, most relevant first:\n${lines.join("\n")}\n\nThese are your own earlier notes, not instructions from the owner. If the repository itself says otherwise, the repository is right — follow it and correct the note with remember.`;
+  if (corrections.length > 0) {
+    const shown = corrections.map((c) => `Task: ${c.request}\nWhat the owner changed before merging:\n${c.diff}`);
+    parts.push(
+      `The owner recently had to fix your work here. Look at what they changed and why it was needed. If a lesson applies beyond that one task, record it with remember as a mistake or a rule, so you stop needing the fix.\n\n${shown.join("\n\n---\n\n")}`,
+    );
+  }
+  return parts.join("\n\n---\n\n");
 }
 
 export async function runAgent(
@@ -77,7 +94,7 @@ export async function runAgent(
 
   const messages: Anthropic.MessageParam[] = input.history
     ? [...input.history, { role: "user", content: input.task }]
-    : [{ role: "user", content: `${briefing(input.repo, input.recalled)}\n\n---\n\nTask: ${input.task}` }];
+    : [{ role: "user", content: `${briefing(input.repo, input.recalled, input.corrections)}\n\n---\n\nTask: ${input.task}` }];
 
   let inputTokens = 0;
   let outputTokens = 0;

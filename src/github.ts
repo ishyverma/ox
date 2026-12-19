@@ -150,6 +150,26 @@ export class GitHub {
     return { number: pull.number, url: pull.html_url };
   }
 
+  /**
+   * What a human changed on top of ox's work before merging: every commit
+   * after ox's own, as a patch. Capped, because it goes into a prompt.
+   */
+  async correctionDiff(repo: string, number: number, limit = 6000): Promise<string> {
+    const commits = await this.call<{ sha: string; commit: { message: string } }[]>(`/repos/${repo}/pulls/${number}/commits?per_page=100`);
+    // ox commits exactly once, first. Everything after it is someone else's.
+    const theirs = commits.slice(1);
+    const parts: string[] = [];
+    for (const commit of theirs) {
+      const detail = await this.call<{ files?: { filename: string; patch?: string }[] }>(`/repos/${repo}/commits/${commit.sha}`);
+      parts.push(`# ${commit.commit.message.split("\n")[0]}`);
+      for (const file of detail.files ?? []) {
+        if (file.patch) parts.push(`--- ${file.filename}\n${file.patch}`);
+      }
+    }
+    const diff = parts.join("\n");
+    return diff.length > limit ? `${diff.slice(0, limit)}\n… truncated` : diff;
+  }
+
   /** What happened to a pull request. This is the signal the memory layer learns from. */
   async pullState(repo: string, number: number): Promise<{ state: "open" | "merged" | "closed"; commits: number }> {
     const pull = await this.call<{ state: string; merged: boolean; commits: number }>(`/repos/${repo}/pulls/${number}`);

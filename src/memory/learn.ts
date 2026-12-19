@@ -65,7 +65,13 @@ export async function sweep(github: GitHub, episodes: Episodes, memories: Memory
       continue;
     }
 
-    episodes.recordVerdict(episode.id, verdict);
+    // The human's edits are the correction, and the most valuable thing in the
+    // database. Failing to fetch them still records the verdict.
+    let humanDiff: string | undefined;
+    if (verdict === "merged_edited") {
+      humanDiff = await github.correctionDiff(slug, episode.prNumber).catch(() => undefined);
+    }
+    episodes.recordVerdict(episode.id, verdict, humanDiff);
     if (verdict === "open") continue;
     swept.settled.push({ episodeId: episode.id, verdict });
 
