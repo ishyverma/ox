@@ -1,0 +1,89 @@
+/**
+ * The dashboard: a local page showing what ox has done and what it has learned.
+ *
+ * Bound to localhost and read-only. There is no authentication because there is
+ * nothing to authenticate — if someone is on your loopback interface, they have
+ * your laptop. Binding to 0.0.0.0 would change that, which is why it does not.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { PAGE } from "./ui.js";
+import type { Services } from "./run.js";
+
+export function serve(services: Services, port: number): () => void {
+  const server = createServer((request, response) => {
+    void route(services, request, response).catch(() => send(response, 500, { error: "something broke" }));
+  });
+  // Localhost only. Deliberate: see the note at the top of this file.
+  server.listen(port, "127.0.0.1");
+  return () => server.close();
+}
+
+async function route(services: Services, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const repo = url.searchParams.get("repo") ?? undefined;
+
+  if (url.pathname === "/") {
+    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    response.end(PAGE);
+    return;
+  }
+
+  if (url.pathname === "/api/overview") {
+    const stats = services.episodes.stats(repo);
+    const memories = services.memories.list(repo);
+    const graded = stats.merged + countClosed(services, repo);
+    send(response, 200, {
+      repos: Object.keys(services.config.repos),
+      stats: {
+        ...stats,
+        // Only graded work counts: an open pull request is not yet a success.
+        successRate: graded === 0 ? null : stats.merged / graded,
+        graded,
+      },
+      memory: {
+        live: memories.length,
+        byKind: tally(memories.map((note) => note.kind)),
+        proved: memories.filter((note) => note.helped > 0).length,
+        suspect: memories.filter((note) => note.hurt > 0).length,
+      },
+    });
+    return;
+  }
+
+  if (url.pathname === "/api/episodes") {
+    send(response, 200, services.episodes.recent(60, repo));
+    return;
+  }
+
+  if (url.pathname === "/api/memories") {
+    const includeRetired = url.searchParams.get("retired") === "1";
+    send(response, 200, services.memories.list(repo, includeRetired));
+    return;
+  }
+
+  // Shows what a given task would actually be told before it starts — the
+  // single most useful view when memory is behaving oddly.
+  if (url.pathname === "/api/recall") {
+    const about = url.searchParams.get("about") ?? "";
+    const target = repo ?? Object.keys(services.config.repos)[0];
+    send(response, 200, target && about ? services.memories.recall(target, about) : []);
+    return;
+  }
+
+  send(response, 404, { error: "no such thing" });
+}
+
+function countClosed(services: Services, repo?: string): number {
+  return services.episodes.recent(500, repo).filter((episode) => episode.verdict === "closed" || episode.verdict === "reverted").length;
+}
+
+function tally(values: readonly string[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
+  return counts;
+}
+
+function send(response: ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.end(JSON.stringify(body));
+}
