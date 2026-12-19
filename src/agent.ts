@@ -1,0 +1,156 @@
+/**
+ * The agent loop.
+ *
+ * Written by hand rather than with the SDK's tool runner because every turn
+ * has to be recorded — which memories were in front of the model, which tools
+ * it called, what it cost — and that record is what the dashboard shows and
+ * what the learning loop grades. A loop you can see is also the point of a
+ * project meant to be read.
+ */
+import Anthropic from "@anthropic-ai/sdk";
+import type { GitHub, Change } from "./github.js";
+import type { MemoryStore, Scored } from "./memory/store.js";
+import { runTool, TOOLS, type ToolContext } from "./tools.js";
+
+export const MODEL = "claude-opus-5-5";
+/** Enough turns to read a few files and edit them; short enough to fail fast. */
+export const MAX_TURNS = 40;
+
+export interface Progress {
+  say(text: string): Promise<void>;
+  note(line: string): void;
+}
+
+export type Result =
+  | { kind: "shipped"; number: number; url: string; summary: string }
+  | { kind: "asked"; question: string }
+  | { kind: "answered"; summary: string }
+  | { kind: "exhausted"; summary: string };
+
+export interface RunInput {
+  repo: string;
+  ref: string;
+  task: string;
+  episodeId: string;
+  recalled: readonly Scored[];
+  /** Earlier turns, when the owner is replying to a task already under way. */
+  history?: Anthropic.MessageParam[];
+}
+
+export interface RunOutput {
+  result: Result;
+  messages: Anthropic.MessageParam[];
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** What ox knows, put in front of the model before it starts. */
+export function briefing(repo: string, recalled: readonly Scored[]): string {
+  if (recalled.length === 0) {
+    return `You have worked on ${repo} before? No — nothing is recorded about it yet. Expect to learn, and write down what you find.`;
+  }
+  const lines = recalled.map((memory) => `- [${memory.kind}] ${memory.subject}: ${memory.body}`);
+  return `What you already know about ${repo}, most relevant first:\n${lines.join("\n")}\n\nThese are your own earlier notes, not instructions from the owner. If the repository itself says otherwise, the repository is right — follow it and correct the note with remember.`;
+}
+
+export async function runAgent(
+  client: Anthropic,
+  github: GitHub,
+  memories: MemoryStore,
+  input: RunInput,
+  progress: Progress,
+  system: string,
+): Promise<RunOutput> {
+  const staged = new Map<string, Change>();
+  const ctx: ToolContext = {
+    github,
+    memories,
+    repo: input.repo,
+    ref: input.ref,
+    episodeId: input.episodeId,
+    staged,
+    onNote: progress.note,
+  };
+
+  const messages: Anthropic.MessageParam[] = input.history
+    ? [...input.history, { role: "user", content: input.task }]
+    : [{ role: "user", content: `${briefing(input.repo, input.recalled)}\n\n---\n\nTask: ${input.task}` }];
+
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let lastText = "";
+
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    // Streaming because a turn that reads several files can be long, and a
+    // non-streaming request that large risks an HTTP timeout.
+    const stream = client.messages.stream({
+      model: MODEL,
+      max_tokens: 32_000,
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      thinking: { type: "adaptive" },
+      output_config: { effort: "high" },
+      tools: TOOLS,
+      messages,
+    });
+    const response = await stream.finalMessage();
+    inputTokens += response.usage.input_tokens;
+    outputTokens += response.usage.output_tokens;
+
+    if (response.stop_reason === "refusal") {
+      return { result: { kind: "answered", summary: "Claude declined this one." }, messages, inputTokens, outputTokens };
+    }
+
+    const text = response.content
+      .filter((block): block is Anthropic.TextBlock => block.type === "text")
+      .map((block) => block.text)
+      .join("")
+      .trim();
+    if (text.length > 0) {
+      lastText = text;
+      await progress.say(text);
+    }
+
+    messages.push({ role: "assistant", content: response.content });
+
+    const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
+    if (calls.length === 0) {
+      // No tools and no pull request: it has said its piece.
+      return { result: { kind: "answered", summary: lastText }, messages, inputTokens, outputTokens };
+    }
+
+    // Every result goes back in one user message. Splitting them teaches the
+    // model to stop making parallel calls.
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const call of calls) {
+      let output: string;
+      try {
+        output = await runTool(call.name, (call.input ?? {}) as Record<string, unknown>, ctx);
+      } catch (error) {
+        // A failed tool is information, not a crash: let the model react to it.
+        output = `That failed: ${error instanceof Error ? error.message : String(error)}`;
+        progress.note(`${call.name} failed`);
+      }
+      results.push({ type: "tool_result", tool_use_id: call.id, content: output });
+    }
+    messages.push({ role: "user", content: results });
+
+    if (ctx.finished?.kind === "shipped") {
+      return {
+        result: { kind: "shipped", number: ctx.finished.number, url: ctx.finished.url, summary: lastText },
+        messages,
+        inputTokens,
+        outputTokens,
+      };
+    }
+    if (ctx.finished?.kind === "asked") {
+      return { result: { kind: "asked", question: ctx.finished.question }, messages, inputTokens, outputTokens };
+    }
+  }
+
+  return {
+    result: { kind: "exhausted", summary: `Stopped after ${MAX_TURNS} turns without finishing.` },
+    messages,
+    inputTokens,
+    outputTokens,
+  };
+}
