@@ -10,7 +10,8 @@ import { parseMessage, titleOf } from "./parse.js";
 import { ensureSetup, type Setup } from "./setup.js";
 import { State, type Task } from "./state.js";
 import { Telegram, type Incoming } from "./telegram.js";
-import { followTurn, sendMessage, startTask, type Outcome } from "./task.js";
+import { Queue } from "./queue.js";
+import { runTurn, sendMessage, startTask, type Outcome } from "./task.js";
 
 const HELP = `Send me a task and I'll open a pull request.
 
@@ -29,18 +30,22 @@ async function main(): Promise<void> {
   const client = new Anthropic();
   const telegram = new Telegram(config.telegramToken);
   const state = new State(config.statePath);
+  const queue = new Queue(config.concurrency, (key, error) => {
+    console.error(`task ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
 
   const setup = await ensureSetup(client, config);
   const name = await telegram.whoAmI();
   console.log(`ox is listening as @${name}`);
   console.log(`  repositories: ${Object.keys(config.repos).join(", ")}`);
   console.log(`  budget: $${config.budget.toFixed(2)} a task`);
+  console.log(`  concurrency: ${config.concurrency} task${config.concurrency === 1 ? "" : "s"} at once`);
   console.log(`  web access: ${config.web ? "on" : "off"}`);
 
   const stopping = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
-      console.log("\nStopping.");
+      console.log(`\nStopping. ${queue.busy} task(s) still running — letting them finish.`);
       stopping.abort();
     });
   }
@@ -62,7 +67,7 @@ async function main(): Promise<void> {
         continue;
       }
       try {
-        await handle({ client, config, setup, telegram, state }, message);
+        await handle({ client, config, setup, telegram, state, queue }, message);
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         console.error(`task failed: ${detail}`);
@@ -70,6 +75,9 @@ async function main(): Promise<void> {
       }
     }
   }
+  // A task mid-push shouldn't be killed because you pressed Ctrl-C.
+  await queue.settle();
+  console.log("All tasks finished.");
 }
 
 interface Deps {
@@ -78,6 +86,7 @@ interface Deps {
   setup: Setup;
   telegram: Telegram;
   state: State;
+  queue: Queue;
 }
 
 async function handle(deps: Deps, message: Incoming): Promise<void> {
@@ -99,9 +108,12 @@ async function handle(deps: Deps, message: Incoming): Promise<void> {
       }
       case "status": {
         const task = state.find(message.chatId);
+        const pool = `${deps.queue.busy} running, ${deps.queue.waiting} waiting`;
         await telegram.send(
           message.chatId,
-          task ? `On ${task.repo}, started ${task.startedAt}.\nSession ${task.sessionId}` : "Nothing on the go.",
+          task
+            ? `On ${task.repo}, started ${task.startedAt}.\nSession ${task.sessionId}\n${pool}`
+            : `Nothing on the go.\n${pool}`,
           message.messageId,
         );
         return;
@@ -156,12 +168,27 @@ async function begin(deps: Deps, message: Incoming, repo: string | undefined, te
   state.remember(message.chatId, task);
   console.log(`[${chosen}] ${sessionId}: ${titleOf(text)}`);
 
-  await run(deps, message, task, text);
+  queueWork(deps, message, task, text);
 }
 
 async function carryOn(deps: Deps, message: Incoming, task: Task, text: string): Promise<void> {
   await deps.telegram.busy(message.chatId);
-  await run(deps, message, task, text);
+  queueWork(deps, message, task, text);
+}
+
+/**
+ * Hands the work to the pool. Returns at once, so the next message — a /status
+ * or a /cancel — is answered while this task runs.
+ */
+function queueWork(deps: Deps, message: Incoming, task: Task, text: string): void {
+  const accepted = deps.queue.add({ key: task.sessionId, run: () => run(deps, message, task, text) });
+  if (!accepted) {
+    void deps.telegram.send(message.chatId, "That task is already running. Reply when it reports back.", message.messageId);
+    return;
+  }
+  if (deps.queue.busy >= deps.config.concurrency) {
+    void deps.telegram.send(message.chatId, `Queued — ${deps.queue.busy} already running.`, message.messageId);
+  }
 }
 
 /** Sends the message and reports the turn, reconnecting if the stream drops early. */
@@ -186,11 +213,7 @@ async function run(deps: Deps, message: Incoming, task: Task, text: string): Pro
 
   await sendMessage(client, task.sessionId, text);
 
-  let outcome: Outcome = "stopped";
-  for (let attempt = 0; attempt < 5 && outcome === "stopped"; attempt++) {
-    outcome = await followTurn(client, task.sessionId, progress);
-    if (outcome === "stopped") await pause(1000);
-  }
+  const outcome: Outcome = await runTurn(client, task.sessionId, progress);
 
   if (outcome === "over-budget") {
     await telegram.send(

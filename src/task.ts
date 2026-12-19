@@ -79,51 +79,97 @@ export async function sendMessage(client: Anthropic, sessionId: string, text: st
 }
 
 /**
- * Streams one turn and reports it. Returns when the agent stops, either because
- * it finished, because it needs an answer, or because it hit the budget.
+ * Streams one turn and reports it, reconnecting when the stream ends early.
  *
- * The stream can end before the turn does, so the caller reconnects until this
- * returns something other than `stopped`.
+ * The stream carries no replay: an event that happened while it was down is
+ * never re-sent. If that event was a tool call waiting on a confirmation, the
+ * agent waits for an answer the client never saw and the task hangs until its
+ * budget runs out. So each connect opens the stream first, then lists what has
+ * already happened, and settles anything still pending.
  */
-export async function followTurn(client: Anthropic, sessionId: string, progress: Progress): Promise<Outcome> {
+export async function runTurn(client: Anthropic, sessionId: string, progress: Progress, attempts = 5): Promise<Outcome> {
+  const seen = new Set<string>();
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const outcome = await followTurn(client, sessionId, progress, seen);
+    if (outcome !== "stopped") return outcome;
+    await new Promise<void>((done) => setTimeout(done, 500 * (attempt + 1)));
+  }
+  return "stopped";
+}
+
+/** One connection's worth of a turn. `seen` survives reconnects so nothing is reported twice. */
+export async function followTurn(
+  client: Anthropic,
+  sessionId: string,
+  progress: Progress,
+  seen: Set<string> = new Set(),
+): Promise<Outcome> {
+  // Open before listing, so nothing can slip through between the two.
   const stream = await client.beta.sessions.events.stream(sessionId);
   let said = false;
 
-  for await (const event of stream) {
+  const handle = async (event: SessionEvent): Promise<Outcome | undefined> => {
+    if (seen.has(event.id)) return undefined;
+    seen.add(event.id);
     switch (event.type) {
       case "agent.message": {
-        const text = textOf(event.content);
+        const text = textOf(event.content ?? []);
         if (text.trim().length > 0) {
           said = true;
           await progress.say({ text });
         }
-        break;
+        return undefined;
       }
       case "agent.tool_use":
       case "agent.mcp_tool_use": {
         // `auto` leaves genuinely consequential calls for a person to decide.
         if (event.evaluated_permission === "ask") {
-          const allowed = await progress.approve(event.name, event.input);
+          const allowed = await progress.approve(event.name ?? "a tool", event.input);
           await client.beta.sessions.events.send(sessionId, {
             events: [{ type: "user.tool_confirmation", tool_use_id: event.id, result: allowed ? "allow" : "deny" }],
           });
         }
-        break;
+        return undefined;
       }
       case "session.status_idle": {
-        if (event.stop_reason.type === "requires_action") break; // waiting on us; keep reading
-        if (event.stop_reason.type === "budget_reached") return "over-budget";
+        const why = event.stop_reason?.type;
+        if (why === "requires_action") return undefined; // waiting on us; keep reading
+        if (why === "budget_reached") return "over-budget";
         return said ? "done" : "waiting";
       }
       case "session.status_terminated":
         return "done";
       default:
-        break;
+        return undefined;
     }
+  };
+
+  // Everything that happened before this connection, including anything the
+  // previous one missed. Replaying a pending confirmation is the whole point.
+  const earlier = await client.beta.sessions.events.list(sessionId);
+  for (const event of earlier.data) {
+    const outcome = await handle(event as SessionEvent);
+    if (outcome) return outcome;
   }
-  // The stream ended without the turn ending: the caller reconnects.
+
+  for await (const event of stream) {
+    const outcome = await handle(event as SessionEvent);
+    if (outcome) return outcome;
+  }
+  // The stream ended without the turn ending: reconnect and consolidate again.
   return "stopped";
 }
+
+/** The event shape this module reads. The SDK's union carries far more than ox uses. */
+type SessionEvent = {
+  id: string;
+  type: string;
+  content?: readonly { type: string; text?: string }[];
+  name?: string;
+  input?: unknown;
+  evaluated_permission?: string;
+  stop_reason?: { type: string };
+} & Record<string, unknown>;
 
 /** Reads the text out of an event's content blocks, ignoring the rest. */
 export function textOf(content: readonly { type: string; text?: string }[]): string {

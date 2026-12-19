@@ -13,6 +13,8 @@ export interface Config {
   defaultRepo?: string;
   /** Dollars one task may spend before the session pauses. */
   budget: number;
+  /** How many tasks may run at once. Bounded because every session bills runtime. */
+  concurrency: number;
   /** Whether the agent may read the web. Off unless asked for. */
   web: boolean;
   /** Where the bridge remembers which chat thread belongs to which session. */
@@ -95,6 +97,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError(`OX_BUDGET "${budgetRaw}" isn't an amount in dollars.`, "Use a number, such as 2.");
   }
 
+  const concurrencyRaw = env.OX_CONCURRENCY?.trim() ?? "2";
+  const concurrency = Number(concurrencyRaw);
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) {
+    throw new ConfigError(`OX_CONCURRENCY "${concurrencyRaw}" isn't a number of tasks.`, "Use a whole number from 1 to 10.");
+  }
+
   return {
     telegramToken,
     ownerId,
@@ -102,6 +110,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
     budget,
+    concurrency,
     web: /^(1|true|yes)$/i.test(env.OX_WEB?.trim() ?? ""),
     statePath: env.OX_STATE?.trim() || "ox-state.json",
   };
