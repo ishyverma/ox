@@ -65,15 +65,19 @@ therefore blocked every later message — including `/status` and `/cancel`, the
 two you most want while something is stuck. That is the defect this design
 exists to fix.
 
-- **Ingress** does one thing: validate the sender, parse the message, write a
-  row, return. It never waits for a task.
-- **A worker pool** claims queued tasks, bounded by `OX_CONCURRENCY`
-  (default 2). Each worker drives one session and streams its events.
-- **Commands bypass the queue** and are answered from state, so `/status` works
-  while three tasks are running.
+- **Ingress** does one thing: parse the message, hand it to the pool, return. It
+  never waits for a task.
+- **A bounded pool** runs tasks, at most `OX_CONCURRENCY` at once (default 2).
+  It is in memory: a queued task that hasn't started is lost if ox stops, and
+  the owner can send it again. A durable queue would be the first thing to add
+  for unattended use.
+- **Commands bypass the pool** and are answered from the database, so `/status`
+  works while tasks are running.
 
-Bounding concurrency is deliberate rather than timid: every running session bills
-runtime, and an unbounded pool turns a bad day into a bad invoice.
+Bounding concurrency is deliberate rather than timid: every running task spends
+tokens, and an unbounded pool turns a bad day into a bad invoice. The daily
+budget (§6) is the hard stop; the pool limit is what keeps you from reaching it
+by lunchtime.
 
 ## 4. State
 
@@ -84,13 +88,15 @@ makes recall work without a vector database or an embedding call per task.
 
 | Table | Holds |
 |---|---|
-| `tasks` | the request, its repo, status, session id, chat anchors |
-| `events` | a durable copy of session events, for replay and audit |
-| `outcomes` | what happened to the pull request — the learning signal (§5) |
-| `memories` | the local mirror of each repo's distilled knowledge |
+| `episodes` | every task and graduation: request, status, pull request, tokens, cost |
+| `outcomes` | what GitHub said about the pull request, and the human's correction diff |
+| `memories` | one fact per row, with its record, provenance and graduation state |
+| `memories_fts` | the FTS5 index over memories, kept in step by SQL triggers |
+| `recalls` | which notes each task was handed, so its outcome credits only those |
 
-Writes go through a transaction; the queue claim is a single
-`UPDATE … RETURNING` so two workers can never take the same task.
+Multi-row writes go through a transaction. The index is maintained by triggers
+rather than application code, so it can't drift when another write path is
+added. Schema changes are numbered migrations (§6).
 
 **Why not Postgres.** Because this is one person on one machine. Postgres buys
 concurrent writers across processes, `LISTEN/NOTIFY`, and network access — none
@@ -108,28 +114,32 @@ says which memories were any good.
 
 ### Three tiers
 
-**Episodic — what happened.** Every task: the request, the plan, the diff, the
-checks that ran, and the outcome. Append-only, never read directly by the agent.
-This is the raw material.
+**Episodic — what happened.** Every task: the request, its outcome, the pull
+request, what it cost, and — when the owner edited before merging — their diff.
+The agent never reads episodes directly; they are what everything else is graded
+from.
 
-**Semantic — what is true about this repo.** Small files in a Managed Agents
-memory store, mounted into the session: build and test commands that were
-actually run, where things live, conventions inferred from the code, rules the
-owner gave. One store per repository, so nothing learned about one leaks into
-another. This is what the agent reads.
+**Semantic — what is true about this repo.** One row per fact: commands, where
+things live, conventions inferred from the code, rules the owner gave, mistakes.
+The model writes them itself through a `remember` tool, so every note carries the
+task that produced it. Scoped per repository, so nothing learned about one leaks
+into another. This is what the agent is shown.
 
-**Procedural — what worked.** For recurring shapes ("bump a dependency", "fix a
-flaky test"), the sequence that succeeded last time. Promoted from episodes only
-after it has worked more than once.
+**Procedural — what worked.** `playbook` notes, for recurring shapes of task.
+They are written by the model like any other note and ranked the same way; there
+is no separate step that promotes them from episodes. They never graduate into
+`CLAUDE.md`, because they are procedure for ox rather than policy for the repo.
 
 ### The loop that makes it improve
 
 ```
-task ──► session ──► pull request ──► GitHub tells you the truth
-  ▲                                           │
-  │                                           ▼
-memory store ◄── distiller ◄── outcome: merged clean / merged after edits
-                                        / closed unmerged / reverted
+recall ──► task ──► pull request ──► GitHub tells you the truth
+  ▲                                          │
+  │                                          ▼
+memories ◄── sweeper: credit / blame / retire ◄── merged clean
+  ▲          corrections shown next time   ◄── merged after edits
+  │                                        ◄── closed
+  └── graduate into CLAUDE.md when proved
 ```
 
 **GitHub is the reward signal, and it is free.** Most agents never wire it up.
@@ -138,34 +148,68 @@ memory store ◄── distiller ◄── outcome: merged clean / merged after 
 |---|---|---|
 | merged, no edits | it was right | promote the approach |
 | merged after human edits | nearly right | **the human's edit diff is the correction** — the most valuable signal in the system |
-| closed unmerged | wrong | record the shape of the mistake |
-| reverted later | wrong, and expensively | strongest negative signal |
+| closed unmerged | wrong | blame every note the task was handed |
 
-A webhook or a poll records this against the task. The distiller then runs over
-recent episodes and **rewrites** the semantic store: promoting what repeated,
-demoting what was contradicted, deleting what went stale.
+ox commits exactly once, so a merged pull request with more than one commit means
+a human pushed on top. `merged after edits` deliberately counts neither way: it
+was useful enough to merge and wrong enough to need fixing, and scoring it either
+way would teach a lie. A revert after merging would be the strongest negative
+signal of all; the schema has a verdict for it, but nothing detects reverts yet.
 
-Rewriting matters. Memory that only grows becomes noise, and an agent that
-trusts a stale note is worse than one with no memory at all — it is confidently
-wrong. So each memory carries provenance (which task taught it), a hit count, and
-is checked against the repository's own files; where they disagree, **the file
-wins and the memory is corrected.**
+The sweeper polls GitHub every `OX_SWEEP_MINUTES`, records each verdict against
+its task, credits or blames exactly the notes that task was handed, and retires a
+note blamed three times with nothing to show for it.
+
+Retiring matters. Memory that only grows becomes noise, and an agent that trusts
+a stale note is worse than one with no memory at all — it is confidently wrong.
+So each memory carries provenance (which task taught it) and a record, loses
+ground the longer it goes untouched, and is labelled in the briefing as ox's own
+earlier note rather than an instruction: where it disagrees with the repository's
+files, **the file wins** and the model is told to correct the note.
+
+### Corrections are shown, not summarised
+
+When a pull request merges with commits on top of ox's, those commits are the
+owner correcting it. The sweeper fetches their patches and stores them, and the
+next task in that repository is shown the three most recent, with an instruction
+to turn any lesson that generalises into a `mistake` or `rule` note.
+
+No extra model call summarises them. The cheapest way to learn from a
+correction is to be shown it, by the model that has to act on it.
 
 ### Measuring it, instead of believing it
 
-Without measurement, "better every day" is a feeling. A held-out set of past
-tasks is replayed against the current prompt and memory, and the score is
-recorded per run. A change that doesn't move it doesn't ship. Anthropic's own
-eval tooling (`/claude-api build-eval`, then `hillclimb`) is built for exactly
-this and is the intended path.
+Without measurement, "better every day" is a feeling. Two measurements exist.
+
+**The curve.** Graded work per week — merged untouched, merged after edits,
+closed — and the share merged untouched, drawn on the dashboard and printed by
+`ox stats`. It is a measurement of the system in production: honest, but
+confounded, because the tasks change from week to week.
+
+**What it does not yet have** is the controlled version: a held-out set of past
+tasks replayed against the current prompt and memory, scored per run, so that a
+change which doesn't move the score doesn't ship. That costs real money per run
+and needs a set of graded tasks to replay, which only accumulates with use.
+Anthropic's eval tooling (`/claude-api build-eval`, then `hillclimb`) is the
+intended path once there is enough history.
 
 ### The best thing memory can do is stop being memory
 
-When a note has proved itself across several tasks, ox opens a pull request
-adding it to the repository's own `CLAUDE.md`. The knowledge becomes reviewable,
-versioned, and available to every other tool — not locked inside one agent's
-private store. Memory that graduates into the repo is the end state, not a
-fallback.
+A note followed by three clean merges and no rejections can graduate: `/graduate`
+opens a pull request adding it to the repository's own `CLAUDE.md`. The knowledge
+becomes reviewable, versioned, and available to every other tool — not locked
+inside one agent's private store.
+
+ox owns a section of that file between two HTML comment markers and touches
+nothing outside them. Merging retires ox's own copy, because the file now holds
+it and the file always wins. Closing the pull request is an answer too: the note
+stays with ox and is never proposed again. Neither outcome credits or blames the
+note — graduation is a decision about where knowledge lives, not a grade on
+whether it was right — and graduations are excluded from the success rate,
+because counting ox grading itself would flatter every number.
+
+It is never automatic. Opening pull requests against someone's documentation on
+a timer is a thing an agent should be asked to do, not decide to do.
 
 ## 6. Failure and recovery
 
@@ -186,15 +230,17 @@ What is left is ordinary.
   branch in one step, so a crash mid-task leaves no branch, no partial commit
   and nothing to clean up in the repository.
 
-**What is not handled yet, and should be:** a crash leaves its episode marked
-`running` for ever. Nothing sweeps those up on boot, so the dashboard will show
-a task that is not happening. The fix is a few lines in startup — mark every
-`running` episode older than the process as `failed` — and it is listed here
-rather than quietly omitted.
-
-There is also no spend cap now that sessions are gone. `MAX_TURNS` bounds a
-task's length, which bounds its cost indirectly, but a dollar ceiling would be
-an honest thing to add before leaving this running unattended.
+- **A crash mid-task** leaves its episode `running`. At startup nothing can
+  genuinely be running, so every such episode is marked failed with the reason.
+- **Spending** is capped per day (`OX_DAILY_BUDGET`). Each turn is priced as it
+  happens — input, output, cache writes and cache reads at their own rates — and
+  the cap is checked before a task starts, so the task that would cross it never
+  begins. An unknown model is priced as the most expensive known one, so the cap
+  errs towards stopping early.
+- **The database** is migrated forward by numbered migrations, each in a
+  transaction. A file written by a newer ox is refused rather than opened: an
+  older build writing into a newer schema is how you corrupt the one file that
+  holds everything ox has learned.
 
 ## 7. If the load changed
 
@@ -203,9 +249,10 @@ that it could.
 
 - **More tasks at once** — raise `OX_CONCURRENCY`. The queue already claims
   safely; the real limit is spend, not CPU.
-- **More chat surfaces** — Slack, Discord and GitHub webhooks become additional
-  ingress adapters writing the same `tasks` row. Nothing downstream changes.
-  This is why ingress normalises to a task instead of calling the agent.
+- **More chat surfaces** — each is a `Channel`: connect, listen, send, show
+  busy. Telegram and Discord exist; Slack or GitHub comments would be a third
+  file, with nothing downstream changing. Owner filtering lives inside each
+  channel, because "who is the owner" is answered in each platform's own ids.
 - **Two machines** — the point at which SQLite becomes Postgres and the worker
   pool becomes worker processes. Not before.
 - **Many users** — a different product. Every table would need a tenant column,
@@ -215,37 +262,48 @@ that it could.
 
 ## 8. Security boundaries
 
-- **One owner.** Messages from any other Telegram id are dropped without a reply,
-  so the bot reveals nothing to a stranger who finds it.
-- **The GitHub token never enters the sandbox** (§2), and is scoped to the listed
-  repositories with Contents and Pull requests write — nothing else.
+- **One owner per channel.** A message from anyone else is dropped without a
+  reply, so the bot reveals nothing to a stranger who finds it. A bot token with
+  no owner ID is refused at startup rather than allowed to answer everyone.
+- **Discord sees as little as possible.** The `DIRECT_MESSAGES` intent only: no
+  server messages, no privileged content intent. Replies set an empty
+  `allowed_mentions`, so the model's text can never ping anyone.
+- **The GitHub token stays on this machine** and is scoped to the listed
+  repositories with Contents and Pull requests write. There is no sandbox for it
+  to leak into, and the model never sees it: tools call GitHub, the model only
+  sees their results.
 - **Never the default branch, never a merge.** Review is the safety model.
-- **Tool calls needing approval are denied**, not auto-allowed, because nobody is
-  watching mid-task. The agent is told to ask in words instead, which reaches you.
+- **The model cannot run anything.** Its tools read, stage and propose; none
+  executes code. A prompt injection in a repository file can at worst produce a
+  bad pull request, which review exists to catch.
 - **Credentials are never written to memory**, which is replayed verbatim into
-  every future session.
-- **Telegram is not a secure channel.** Task text and PR links pass through it.
+  every future task.
+- **Chat is not a secure channel.** Task text and PR links pass through it.
 
 ## 9. Deliberately not built
 
 - Merging, deploying, or anything past the pull request.
-- Multi-user, accounts, a dashboard, a hosted service.
-- A local sandbox, for now (§2).
-- Parallel agents on one task. Capy's fan-out is a different problem; ox does one
-  task per session and gets concurrency from running several tasks.
+- Multi-user, accounts, a hosted service. The dashboard is local and read-only.
+- A sandbox (§2), and so running tests.
+- Automatic graduation (§5).
+- Parallel agents on one task. Capy's fan-out is a different problem; ox runs one
+  agent per task and gets concurrency from running several tasks.
+- Slack. The channel seam makes it one more file; it isn't here because two chat
+  apps prove the seam and a third adds nothing to the design.
 - WhatsApp — either a Meta business account, review and a dedicated number, or a
   library that risks the number being banned.
 
 ## 10. Current state
 
-Built: ingress, the bounded pool, the agent loop and its eight tools, the
-GitHub client, SQLite state, memory with ranked recall, the outcome sweeper that
-grades it, the dashboard, and one-owner enforcement. 30 tests.
+Built: Telegram and Discord channels and a terminal interface; the bounded pool;
+the agent loop and its eight tools; the GitHub client; SQLite with forward
+migrations; ranked recall; the sweeper that grades pull requests and retires
+wrong notes; corrections shown to the next task; graduation into `CLAUDE.md`;
+the learning curve; per-token cost and a daily cap; the dashboard, and a demo of
+it that needs no credentials. 67 tests.
 
-Not yet built: promoting a proved note into the repository's own `CLAUDE.md`
-(§5), the held-out eval that would turn "better every day" from a claim into a
-measurement, and Slack and Discord ingress.
+Not yet built: the held-out eval (§5), Slack, and WhatsApp.
 
 **No task has yet run end to end against a real repository**, which is the only
-milestone that matters. Everything above is verified by tests and by a seeded
+milestone that matters. Everything above is verified by tests and by the demo
 dashboard, not by a merged pull request.
