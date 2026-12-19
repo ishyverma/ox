@@ -20,6 +20,11 @@ export interface Memory {
   hurt: number;
   retiredAt?: string;
   retiredCause?: string;
+  /**
+   * The pull request that proposed this note for CLAUDE.md. Negative when the
+   * owner closed it: they would rather ox kept it, so it is not proposed again.
+   */
+  graduatedPr?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,6 +33,9 @@ export interface Scored extends Memory {
   /** Higher is better. Only meaningful within one recall. */
   score: number;
 }
+
+/** Followed by this many clean merges, and no rejections, and a note may graduate. */
+export const GRADUATE_AFTER = 3;
 
 /** How many notes a task is allowed to start with, in priority order. */
 export const RECALL_LIMIT = 12;
@@ -43,6 +51,7 @@ interface Row {
   hurt: number;
   retired_at: string | null;
   retired_cause: string | null;
+  graduated_pr?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -58,6 +67,7 @@ const toMemory = (row: Row): Memory => ({
   hurt: row.hurt,
   ...(row.retired_at === null ? {} : { retiredAt: row.retired_at }),
   ...(row.retired_cause === null ? {} : { retiredCause: row.retired_cause }),
+  ...(row.graduated_pr === null || row.graduated_pr === undefined ? {} : { graduatedPr: row.graduated_pr }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -192,6 +202,36 @@ export class MemoryStore {
   /** Retires a note rather than deleting it: being wrong is worth remembering. */
   retire(id: string, cause: string): void {
     this.db.prepare("UPDATE memories SET retired_at = ?, retired_cause = ?, updated_at = ? WHERE id = ?").run(now(), cause, now(), id);
+  }
+
+  /**
+   * Notes that have earned a place in the repository's own instructions:
+   * followed by enough merged work, never by a rejected one, and not proposed
+   * before. Playbooks stay with ox — they are procedure, not policy.
+   */
+  graduationCandidates(repo: string, minHelped = GRADUATE_AFTER): Memory[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM memories
+          WHERE repo = ? AND retired_at IS NULL AND graduated_pr IS NULL
+            AND hurt = 0 AND helped >= ? AND kind <> 'playbook'
+          ORDER BY kind, subject`,
+      )
+      .all(repo, minHelped) as unknown as Row[];
+    return rows.map(toMemory);
+  }
+
+  markGraduated(ids: readonly string[], pr: number): void {
+    const update = this.db.prepare("UPDATE memories SET graduated_pr = ?, updated_at = ? WHERE id = ?");
+    transact(this.db, () => ids.forEach((id) => update.run(pr, now(), id)));
+  }
+
+  /** The notes a given task or graduation was handed. */
+  recalledBy(episodeId: string): Memory[] {
+    const rows = this.db
+      .prepare("SELECT m.* FROM memories m JOIN recalls r ON r.memory_id = m.id WHERE r.episode_id = ? ORDER BY r.rank")
+      .all(episodeId) as unknown as Row[];
+    return rows.map(toMemory);
   }
 
   list(repo?: string, includeRetired = false): Memory[] {

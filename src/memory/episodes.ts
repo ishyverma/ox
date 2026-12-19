@@ -4,8 +4,12 @@ import { newId, now, type Db } from "./db.js";
 export type Status = "running" | "answered" | "shipped" | "failed" | "abandoned";
 export type Verdict = "merged_clean" | "merged_edited" | "closed" | "reverted" | "open";
 
+/** A task is work the owner asked for; a graduation is ox proposing its own notes for CLAUDE.md. */
+export type EpisodeKind = "task" | "graduation";
+
 export interface Episode {
   id: string;
+  kind: EpisodeKind;
   repo: string;
   request: string;
   status: Status;
@@ -24,6 +28,7 @@ export interface Episode {
 
 interface Row {
   id: string;
+  kind?: EpisodeKind | null;
   repo: string;
   request: string;
   status: Status;
@@ -42,6 +47,7 @@ interface Row {
 
 const toEpisode = (row: Row): Episode => ({
   id: row.id,
+  kind: row.kind ?? "task",
   repo: row.repo,
   request: row.request,
   status: row.status,
@@ -75,13 +81,13 @@ export interface Week {
 export class Episodes {
   constructor(private readonly db: Db) {}
 
-  start(repo: string, request: string): Episode {
+  start(repo: string, request: string, kind: EpisodeKind = "task"): Episode {
     const id = newId("ep");
     const at = now();
     this.db
-      .prepare("INSERT INTO episodes (id, repo, request, status, started_at) VALUES (?, ?, ?, 'running', ?)")
-      .run(id, repo, request, at);
-    return { id, repo, request, status: "running", inputTokens: 0, outputTokens: 0, costUsd: 0, startedAt: at };
+      .prepare("INSERT INTO episodes (id, kind, repo, request, status, started_at) VALUES (?, ?, ?, ?, 'running', ?)")
+      .run(id, kind, repo, request, at);
+    return { id, kind, repo, request, status: "running", inputTokens: 0, outputTokens: 0, costUsd: 0, startedAt: at };
   }
 
   finish(
@@ -171,7 +177,7 @@ export class Episodes {
       .prepare(
         `SELECT e.request AS request, o.human_diff AS diff, o.checked_at AS at
            FROM outcomes o JOIN episodes e ON e.id = o.episode_id
-          WHERE e.repo = ? AND o.verdict = 'merged_edited' AND o.human_diff IS NOT NULL AND o.human_diff <> ''
+          WHERE e.kind = 'task' AND e.repo = ? AND o.verdict = 'merged_edited' AND o.human_diff IS NOT NULL AND o.human_diff <> ''
           ORDER BY o.checked_at DESC LIMIT ?`,
       )
       .all(repo, limit) as unknown as { request: string; diff: string; at: string }[];
@@ -198,7 +204,7 @@ export class Episodes {
                         COUNT(*)                                                            AS tasks,
                         COALESCE(SUM(e.cost_usd), 0)                                        AS cost
                    FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id
-                  ${repo ? "WHERE e.repo = ?" : ""}
+                  WHERE e.kind = 'task' ${repo ? "AND e.repo = ?" : ""}
                   GROUP BY week ORDER BY week DESC LIMIT ?`;
     const rows = (repo ? this.db.prepare(sql).all(repo, weeks) : this.db.prepare(sql).all(weeks)) as unknown as Week[];
     return rows.reverse().map((row) => {
@@ -218,7 +224,8 @@ export class Episodes {
     outputTokens: number;
     costUsd: number;
   } {
-    const where = repo ? "WHERE e.repo = ?" : "";
+    // Graduations are ox grading itself; counting them would flatter the rate.
+    const where = repo ? "WHERE e.kind = 'task' AND e.repo = ?" : "WHERE e.kind = 'task'";
     const sql = `SELECT
         COUNT(*)                                                            AS total,
         SUM(CASE WHEN e.status = 'shipped' THEN 1 ELSE 0 END)               AS shipped,

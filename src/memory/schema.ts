@@ -112,6 +112,12 @@ export const MIGRATIONS: readonly { version: number; why: string; sql: string }[
     why: "record what each task cost, so a daily cap can be enforced",
     sql: "ALTER TABLE episodes ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0",
   },
+  {
+    version: 3,
+    why: "let a proved note graduate into the repository's CLAUDE.md, and tell that pull request apart from task work",
+    sql: `ALTER TABLE episodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';
+          ALTER TABLE memories ADD COLUMN graduated_pr INTEGER;`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((latest, step) => Math.max(latest, step.version), 1);
