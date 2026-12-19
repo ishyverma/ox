@@ -108,6 +108,8 @@ export class GitHub {
     body: string;
     changes: readonly Change[];
     draft?: boolean;
+    /** Replaces the default note that the tests were not run, for changes where that is beside the point. */
+    footer?: string;
   }): Promise<{ number: number; url: string }> {
     if (input.changes.length === 0) throw new GitHubError("Nothing to commit: no files were changed.", 400);
 
@@ -144,7 +146,7 @@ export class GitHub {
         head: input.branch,
         base: input.base,
         draft: input.draft ?? false,
-        body: `${input.body}\n\n---\nOpened by [ox](https://github.com/ishyverma/ox). **The tests were not run** — ox edits through the GitHub API and has no machine to run them on. Check before merging.`,
+        body: `${input.body}\n\n---\n${input.footer ?? "Opened by [ox](https://github.com/ishyverma/ox). **The tests were not run** — ox edits through the GitHub API and has no machine to run them on. Check before merging."}`,
       }),
     });
     return { number: pull.number, url: pull.html_url };

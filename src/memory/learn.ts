@@ -14,6 +14,7 @@
  * which is worse than one with no memory at all.
  */
 import type { GitHub } from "../github.js";
+import { settleGraduation } from "../graduate.js";
 import type { Episodes, Verdict } from "./episodes.js";
 import type { MemoryStore } from "./store.js";
 
@@ -74,6 +75,13 @@ export async function sweep(github: GitHub, episodes: Episodes, memories: Memory
     episodes.recordVerdict(episode.id, verdict, humanDiff);
     if (verdict === "open") continue;
     swept.settled.push({ episodeId: episode.id, verdict });
+
+    // A graduation is ox proposing its own notes, not a task: it neither
+    // credits nor blames them, it moves them into the repository or keeps them.
+    if (episode.kind === "graduation") {
+      settleGraduation({ memories }, episode.id, verdict === "merged_clean" || verdict === "merged_edited", episode.prNumber);
+      continue;
+    }
 
     const helped = helpedBy(verdict);
     if (helped !== undefined) memories.settle(episode.id, helped);
