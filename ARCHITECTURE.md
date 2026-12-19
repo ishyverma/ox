@@ -11,62 +11,52 @@ document that only lists strengths isn't a design document.
 ## 1. What runs where
 
 ```
-your machine                                   Anthropic
-┌────────────────────────────────┐            ┌───────────────────────────┐
-│  ox daemon                     │            │  agent loop               │
-│  ┌──────────────────────────┐  │  events    │  ┌─────────────────────┐  │
-│  │ ingress (Telegram)       │◄─┼────────────┼─►│ session             │  │
-│  ├──────────────────────────┤  │            │  │  bash, read, edit   │  │
-│  │ task queue (SQLite)      │  │            │  │  glob, grep, write  │  │
-│  ├──────────────────────────┤  │            │  ├─────────────────────┤  │
-│  │ worker pool (N tasks)    │  │            │  │ repo mount (git)    │  │
-│  ├──────────────────────────┤  │            │  │ memory store mount  │  │
-│  │ reconciler (on boot)     │  │            │  └─────────────────────┘  │
-│  ├──────────────────────────┤  │            └───────────┬───────────────┘
-│  │ memory distiller         │  │                        │ MCP + git proxy
-│  └──────────────────────────┘  │                        ▼
-│  ox.db                         │                   GitHub
-└────────────────────────────────┘
+your machine                                          elsewhere
+┌─────────────────────────────────────┐
+│  ox daemon (one Node process)       │   Messages    ┌──────────────┐
+│  ┌───────────────────────────────┐  │   + tool use  │  Claude      │
+│  │ ingress (Telegram)            │◄─┼───────────────┤              │
+│  ├───────────────────────────────┤  │               └──────────────┘
+│  │ task queue (bounded pool)     │  │
+│  ├───────────────────────────────┤  │   REST        ┌──────────────┐
+│  │ agent loop + 8 tools          │◄─┼───────────────┤  GitHub      │
+│  ├───────────────────────────────┤  │               └──────────────┘
+│  │ memory: recall, rank, learn   │  │
+│  ├───────────────────────────────┤  │
+│  │ dashboard (127.0.0.1)         │  │
+│  ├───────────────────────────────┤  │
+│  │ sweeper (verdicts on a timer) │  │
+│  └───────────────────────────────┘  │
+│  ox.db                              │
+└─────────────────────────────────────┘
 ```
 
-**The daemon is yours; the sandbox is not.** The agent loop and the container
-where `bash` and file edits run are Anthropic's
-[Managed Agents](https://platform.claude.com/docs/en/build-with-claude). Your
-machine runs the orchestrator: ingress, queue, workers, state, memory.
+Everything runs here except the model itself. One Node process, one SQLite
+file, no container, no daemon beside it, nothing to install but the project.
 
-This split is the single biggest decision in the project, so §2 defends it.
+## 2. Why there is no sandbox
 
-## 2. Why the sandbox is not local
+A coding agent that executes code needs an isolated machine: cleanup, resource
+limits, concurrency, keeping secrets out of the container. That is most of the
+work, and getting it subtly wrong is how a project that holds push access to
+your repositories ends.
 
-A coding agent needs somewhere to run commands against a checkout. Building that
-yourself means isolation, cleanup, resource limits, concurrency and keeping
-secrets out of the container. Managed Agents provides it, plus credential vaults
-and persistent memory stores.
+ox does not execute code. It reads a repository through the GitHub API and
+proposes whole files; the commit is assembled from blobs and pushed as a branch.
+No working copy, no shell, no container.
 
-What that buys, concretely: **your GitHub token never enters the container.**
-Pushes route through Anthropic's git proxy, which injects the token after the
-request leaves the sandbox; the pull request is opened through GitHub's MCP
-server with a vaulted credential. Code running in the container — including code
-the agent just wrote — cannot read either. Reproducing that property locally is
-real work, and getting it subtly wrong is the kind of bug that ends a project
-that holds push access to your repositories.
+**What this costs, and it is not small: ox cannot run your tests.** Where a
+sandboxed agent would run the suite and iterate until green, ox has to be right
+by reading. So the prompt pushes it that way — read more before writing, prefer
+the smallest change that can work, prefer a change whose correctness is obvious
+on inspection over a clever one that would need a test run to trust. Every pull
+request says in its own body what could not be verified, because the alternative
+is a reviewer assuming it was.
 
-**The fully-local alternative exists and is a real option.** Managed Agents
-supports `config: {type: "self_hosted"}`: the agent loop stays with Anthropic,
-but tool execution moves to a container on your machine driven by an
-outbound-polling worker. The trade:
-
-| | cloud sandbox (today) | self-hosted sandbox |
-|---|---|---|
-| "it runs on my laptop" | orchestrator only | orchestrator **and** tools |
-| repo mounting | built in, token proxied | **not available** — `memory_store` is the only resource type; you clone and authenticate yourself |
-| GitHub token exposure | never in the container | on your machine, in your container |
-| setup | none | a worker process and a container image to maintain |
-
-For a tool that demonstrates understanding, the cloud sandbox is the better
-default: it is less code, and the security boundary is stronger. Moving to
-self-hosted is a one-file change behind the environment abstraction, and is
-worth doing if the goal becomes "no third party touches my code."
+This is the right trade for a tool meant to stay light and to be read. It is the
+wrong trade for a tool meant to refactor a large codebase unattended, and if ox
+ever needed that, the honest move would be a sandbox rather than a cleverer
+prompt.
 
 ## 3. Concurrency
 
@@ -88,7 +78,9 @@ runtime, and an unbounded pool turns a bad day into a bad invoice.
 ## 4. State
 
 **SQLite, through Node's built-in `node:sqlite`.** No dependency, no server, one
-file you can copy, inspect with the `sqlite3` CLI, and hand to anyone.
+file you can copy, inspect with the `sqlite3` CLI, and hand to anyone. Full-text
+search comes with it: FTS5 with BM25 ranking and porter stemming, which is what
+makes recall work without a vector database or an embedding call per task.
 
 | Table | Holds |
 |---|---|
@@ -177,18 +169,32 @@ fallback.
 
 ## 6. Failure and recovery
 
-The session stream is the fragile part, and the docs are explicit about how:
-**SSE has no replay, and reconnecting naively deadlocks.** If the stream drops
-while a tool call is waiting on a confirmation, the client never sees the
-request, the session waits forever, and the task hangs until its budget runs out.
+Dropping sessions removed a whole class of failure with them: there is no
+long-lived stream to drop, no confirmation to lose, nothing to reconnect to.
+What is left is ordinary.
 
-So reconnecting is: open the stream, **then** `events.list()`, dedupe by event
-id, and resolve anything still pending. The reconciler does the same on boot for
-every task left `running` by a crash — which is why events are mirrored locally
-rather than only streamed.
+- **A tool that throws** returns its error to the model as a tool result rather
+  than ending the run. A failed call is information the model can act on — a
+  missing file usually means it guessed the path, and it should try again.
+- **A model turn that fails** ends the task, and the episode is written with
+  `status = failed` and the error. A task that vanished from the record teaches
+  nothing, so nothing is allowed to vanish.
+- **A task that will not converge** is bounded by `MAX_TURNS`. It ends as
+  `abandoned` with nothing pushed, which is the right failure: a half-change
+  pushed to look productive is worse than no change.
+- **Nothing is pushed until the end.** Changes are staged in memory and become a
+  branch in one step, so a crash mid-task leaves no branch, no partial commit
+  and nothing to clean up in the repository.
 
-Every session also carries a hard dollar cap, so the worst case is a bounded
-charge and a paused session rather than a surprise.
+**What is not handled yet, and should be:** a crash leaves its episode marked
+`running` for ever. Nothing sweeps those up on boot, so the dashboard will show
+a task that is not happening. The fix is a few lines in startup — mark every
+`running` episode older than the process as `failed` — and it is listed here
+rather than quietly omitted.
+
+There is also no spend cap now that sessions are gone. `MAX_TURNS` bounds a
+task's length, which bounds its cost indirectly, but a dollar ceiling would be
+an honest thing to add before leaving this running unattended.
 
 ## 7. If the load changed
 
@@ -232,11 +238,14 @@ that it could.
 
 ## 10. Current state
 
-Built: ingress, the agent definition, vault, per-repo memory stores, session
-lifecycle, budgets, one-owner enforcement, the bounded worker pool (§3), and
-safe reconnect with event consolidation (§6).
+Built: ingress, the bounded pool, the agent loop and its eight tools, the
+GitHub client, SQLite state, memory with ranked recall, the outcome sweeper that
+grades it, the dashboard, and one-owner enforcement. 30 tests.
 
-Not yet built: SQLite state (§4) — today it is a JSON file — and outcome
-tracking with the distiller (§5), which is the part that makes it improve.
+Not yet built: promoting a proved note into the repository's own `CLAUDE.md`
+(§5), the held-out eval that would turn "better every day" from a claim into a
+measurement, and Slack and Discord ingress.
 
-**No task has yet run end to end**, which is the only milestone that matters.
+**No task has yet run end to end against a real repository**, which is the only
+milestone that matters. Everything above is verified by tests and by a seeded
+dashboard, not by a merged pull request.
