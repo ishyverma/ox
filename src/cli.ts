@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
+import { DEMO_DB, DEMO_REPOS, openDemo } from "./demo.js";
 import { GitHub } from "./github.js";
 import { graduate } from "./graduate.js";
 import { openDb } from "./memory/db.js";
@@ -20,6 +21,8 @@ const HELP = `ox — a coding agent that remembers what it learned
 
   ox serve                     the Telegram bot, the dashboard and the sweeper
   ox dashboard                 just the dashboard, on localhost
+  ox demo                      the dashboard on six weeks of invented history:
+                               no keys, no tokens, nothing to set up
   ox task <repo> <task…>       do one task now, and print what happens
   ox recall <repo> <task…>     what a task would be told before it starts
   ox memory [repo]             what ox has learned, with each note's record
@@ -57,6 +60,18 @@ export async function cli(argv: readonly string[]): Promise<void> {
   if (command === "serve") {
     // The daemon runs when its module loads.
     await import("./index.js");
+    return;
+  }
+
+  if (command === "demo") {
+    // Needs no settings at all: that is the point of it.
+    const db = openDemo();
+    const config = { repos: DEMO_REPOS, dailyBudget: 5 } as unknown as Config;
+    const demo = { client: undefined, github: undefined, episodes: new Episodes(db), memories: new MemoryStore(db), config } as unknown as Services;
+    const port = Number(process.env.OX_PORT) || 4319;
+    serve(demo, port, { demo: true });
+    console.log(`Demo dashboard on http://localhost:${port}, from invented data in ${DEMO_DB} — Ctrl-C to stop.`);
+    await new Promise(() => {});
     return;
   }
 

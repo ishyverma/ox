@@ -51,6 +51,7 @@ export const PAGE = `<!doctype html>
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em; }
   .note b { font-weight: 600; }
   .note p { margin: .2rem 0 0; color: var(--soft); }
+  .demo { border: 1px dashed var(--warn); color: var(--warn); border-radius: 10px; padding: .7rem 1rem; font-size: .9rem; }
   #curve { padding: 1rem; }
   #curve svg { width: 100%; height: auto; display: block; }
   .legend { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: .78rem; color: var(--soft); padding: 0 1rem 1rem; }
@@ -65,6 +66,7 @@ export const PAGE = `<!doctype html>
 </header>
 
 <main>
+  <div id="demo" class="demo" hidden>Demo data. Everything on this page is invented, to show what ox's memory looks like. Run <span class="mono">ox serve</span> for real work.</div>
   <div class="tiles" id="tiles"></div>
 
   <section>
@@ -122,6 +124,7 @@ async function draw() {
   ]);
   drawCurve(curve);
 
+  $("demo").hidden = !overview.demo;
   if ($("repo").options.length === 1) {
     for (const name of overview.repos) $("repo").add(new Option(name, name));
   }

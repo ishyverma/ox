@@ -6,3 +6,6 @@ ox-setup.json
 ox.db
 ox.db-wal
 ox.db-shm
+ox-demo.db
+ox-demo.db-wal
+ox-demo.db-shm

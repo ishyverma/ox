@@ -9,16 +9,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { PAGE } from "./ui.js";
 import { startOfToday, type Services } from "./run.js";
 
-export function serve(services: Services, port: number): () => void {
+export function serve(services: Services, port: number, options: { demo?: boolean } = {}): () => void {
   const server = createServer((request, response) => {
-    void route(services, request, response).catch(() => send(response, 500, { error: "something broke" }));
+    void route(services, request, response, options.demo === true).catch(() => send(response, 500, { error: "something broke" }));
   });
   // Localhost only. Deliberate: see the note at the top of this file.
   server.listen(port, "127.0.0.1");
   return () => server.close();
 }
 
-async function route(services: Services, request: IncomingMessage, response: ServerResponse): Promise<void> {
+async function route(services: Services, request: IncomingMessage, response: ServerResponse, demo: boolean): Promise<void> {
   const url = new URL(request.url ?? "/", "http://localhost");
   const repo = url.searchParams.get("repo") ?? undefined;
 
@@ -33,6 +33,7 @@ async function route(services: Services, request: IncomingMessage, response: Ser
     const memories = services.memories.list(repo);
     const graded = stats.merged + countClosed(services, repo);
     send(response, 200, {
+      demo,
       repos: Object.keys(services.config.repos),
       stats: {
         ...stats,
