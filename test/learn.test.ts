@@ -104,3 +104,17 @@ test("a pull request that cannot be read is retried later, not guessed at", asyn
   expect(episodes.get(episode.id)?.verdict).toBeUndefined();
   expect(episodes.awaitingVerdict()).toHaveLength(1);
 });
+
+test("tasks cut off by a crash are marked failed at the next start", () => {
+  const { episodes } = fresh();
+  const cut = episodes.start("dply", "was running when the laptop slept");
+  const done = episodes.start("dply", "finished");
+  episodes.finish(done.id, { status: "shipped", prNumber: 1 });
+
+  expect(episodes.reapOrphans()).toBe(1);
+  expect(episodes.get(cut.id)?.status).toBe("failed");
+  expect(episodes.get(cut.id)?.error).toContain("stopped while this was running");
+  // Finished work is left alone.
+  expect(episodes.get(done.id)?.status).toBe("shipped");
+  expect(episodes.reapOrphans()).toBe(0);
+});

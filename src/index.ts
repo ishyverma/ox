@@ -35,6 +35,8 @@ async function main(): Promise<void> {
   const github = new GitHub(config.githubToken);
   const db = openDb(config.dbPath);
   const services: Services = { client, github, episodes: new Episodes(db), memories: new MemoryStore(db), config };
+  const orphans = services.episodes.reapOrphans();
+  if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
   const telegram = new Telegram(config.telegramToken);
   const queue = new Queue(config.concurrency, (key, error) => {
     console.error(`task ${key} failed: ${error instanceof Error ? error.message : String(error)}`);

@@ -92,6 +92,18 @@ export class Episodes {
       );
   }
 
+  /**
+   * Marks every task still `running` as failed. Called at startup, when nothing
+   * can genuinely be running: anything left in that state was cut off by a
+   * crash or a kill, and would otherwise sit on the dashboard for ever.
+   */
+  reapOrphans(): number {
+    const result = this.db
+      .prepare("UPDATE episodes SET status = 'failed', error = 'ox stopped while this was running', ended_at = ? WHERE status = 'running'")
+      .run(now());
+    return Number(result.changes);
+  }
+
   get(id: string): Episode | undefined {
     const row = this.db
       .prepare("SELECT e.*, o.verdict AS verdict FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id WHERE e.id = ?")
