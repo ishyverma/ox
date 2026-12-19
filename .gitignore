@@ -3,3 +3,6 @@ dist/
 .env
 ox-state.json
 ox-setup.json
+ox.db
+ox.db-wal
+ox.db-shm
