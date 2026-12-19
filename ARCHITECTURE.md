@@ -300,7 +300,7 @@ the agent loop and its eight tools; the GitHub client; SQLite with forward
 migrations; ranked recall; the sweeper that grades pull requests and retires
 wrong notes; corrections shown to the next task; graduation into `CLAUDE.md`;
 the learning curve; per-token cost and a daily cap; the dashboard, and a demo of
-it that needs no credentials. 67 tests.
+it that needs no credentials; replies that continue a task. 70 tests.
 
 Not yet built: the held-out eval (§5), Slack, and WhatsApp.
 

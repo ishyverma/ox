@@ -12,7 +12,7 @@ ox:   Reading src/cron.ts…
 ox:   https://github.com/you/dply/pull/41
 ```
 
-`ox` is a working name, and this is a prototype: it builds, it has 67 tests, and
+`ox` is a working name, and this is a prototype: it builds, it has 70 tests, and
 **no task has yet run end to end against a real repository.**
 
 ## See it in ten seconds
@@ -115,7 +115,8 @@ ox demo                     the dashboard on invented history
 ```
 
 In chat: send a task, with a repository name first if you have more than one.
-`/repos` · `/status` · `/memory` · `/graduate` · `/help`
+Reply to any of ox's messages to carry on that task — answer its question, or
+ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduate` · `/help`
 
 ### Settings
 
@@ -160,7 +161,7 @@ In chat: send a task, with a repository name first if you have more than one.
 
 ```sh
 pnpm check    # types
-pnpm test     # 67 tests: memory, learning, graduation, cost, channels, CLI
+pnpm test     # 70 tests: memory, learning, graduation, cost, channels, CLI
 ```
 
 The agent's prompt is [src/prompt.ts](src/prompt.ts). That is the product;

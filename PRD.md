@@ -181,9 +181,8 @@ everyone else without replying.
 ### Phase 1 — Usable daily
 - [x] Progress while it works, not silence then a wall of text
 - [x] `/repos`, `/status`, `/memory`, `/graduate`
-- [ ] **Reply to continue a task.** The first design did this; the rewrite
-      dropped it, and today a reply starts a fresh task with no memory of the
-      conversation. A regression, recorded rather than hidden.
+- [x] **Reply to continue a task.** The first design did this and the rewrite
+      dropped it; restored, rebuilt from the record so it survives a restart.
 - [ ] A durable queue, so a task queued when ox stops isn't lost
 - [ ] Setup that a stranger can follow: one doc, two tokens, no guessing
 
@@ -241,9 +240,9 @@ reason, but it is a measure of the system, not of value.
 - The name. `ox` is a placeholder.
 - Where does it run? It must be reachable whenever you message it, which argues
   for a small always-on machine over a laptop.
-- Should a reply continue the task, or should every message stand alone? The
-  first is more natural and the second is simpler; today it is the second, by
-  accident rather than decision.
+- When a reply asks for a change to a pull request ox already opened, should it
+  push to that branch rather than open a new pull request? Today it opens a new
+  one that says which it follows up — simpler, but noisier.
 - Should it ever answer a question without touching code ("why does this test
   fail?"), or is read-only work a different mode?
 - How much should it say while working? Silence feels broken; narration is noise.
