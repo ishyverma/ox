@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ox — a coding agent that knows whether it's getting better</title>
+<meta name="description" content="Message ox from Telegram, Discord or your terminal. It opens a pull request on your repository, and learns from what you do with it. Open source, runs on your machine.">
+<meta property="og:title" content="ox — a coding agent that knows whether it's getting better">
+<meta property="og:description" content="Most agents have memory. Few can tell whether the memory is any good. ox grades itself against what happens to its pull requests.">
+<meta property="og:image" content="dashboard-light.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23ea5a28'/%3E%3Cpath d='M8 16 16 8M10 8h6v6' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #efefed; --panel: #ffffff; --well: #f6f6f4; --ink: #141414; --mute: #6f6d68; --faint: #a3a19b;
+    --line: #e6e5e1; --strong: #161616; --on-strong: #fff;
+    --accent: #ea5a28; --accent-2: #f5814f; --accent-soft: #fde9df;
+    --good: #1f9d63; --good-soft: #e2f4ea; --bad: #e0483e; --bad-soft: #fde6e3; --warn: #c98a07; --warn-soft: #fbf0d6;
+    --shadow: 0 1px 2px rgba(20,20,20,.04), 0 10px 40px rgba(20,20,20,.06);
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e10; --panel: #18181b; --well: #202024; --ink: #f2f1ee; --mute: #a19f99; --faint: #6c6a66;
+      --line: #2a2a2f; --strong: #f2f1ee; --on-strong: #141414;
+      --accent-soft: #3a1f14; --good-soft: #13291f; --bad-soft: #321716; --warn-soft: #2f2611;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 17px/1.6 "Inter", ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+  /* nav */
+  header { position: sticky; top: 0; z-index: 10; padding: 16px 0; backdrop-filter: blur(14px);
+           background: color-mix(in srgb, var(--bg) 80%, transparent); }
+  .bar { display: flex; align-items: center; gap: 14px; }
+  .pill { background: var(--panel); border-radius: 999px; box-shadow: var(--shadow); display: flex; align-items: center; }
+  .brand { gap: 10px; padding: 7px 18px 7px 7px; font-weight: 650; font-size: 18px; text-decoration: none; }
+  .mark { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; color: #fff;
+          background: linear-gradient(140deg, var(--accent-2), var(--accent)); }
+  .mark svg { width: 18px; height: 18px; }
+  nav.pill { padding: 5px; margin: 0 auto; }
+  nav a { padding: 8px 16px; border-radius: 999px; color: var(--mute); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--ink); background: var(--well); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 24px;
+         border-radius: 999px; font-size: 16px; font-weight: 550; text-decoration: none; border: 0; cursor: pointer; }
+  .btn svg { width: 18px; height: 18px; }
+  .btn.dark { background: var(--strong); color: var(--on-strong); }
+  .btn.light { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
+  .btn.small { height: 42px; padding: 0 18px; font-size: 15px; }
+  .btn:hover { filter: brightness(1.08); }
+
+  /* hero */
+  .hero { text-align: center; padding: 70px 0 40px; }
+  .tag { display: inline-flex; gap: 8px; align-items: center; background: var(--panel); border-radius: 999px; padding: 6px 14px 6px 6px;
+         font-size: 14px; color: var(--mute); box-shadow: var(--shadow); }
+  .tag b { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px; }
+  h1 { font-size: clamp(42px, 6.4vw, 76px); line-height: 1.02; letter-spacing: -.045em; font-weight: 640; margin: 26px auto 20px; max-width: 15ch; }
+  h1 em { font-style: normal; background: linear-gradient(120deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: 20px; color: var(--mute); max-width: 40ch; margin: 0 auto; }
+  .ctas { display: flex; gap: 12px; justify-content: center; margin: 34px 0 14px; flex-wrap: wrap; }
+  .fine { font-size: 14px; color: var(--faint); }
+
+  .frame { margin: 54px auto 0; background: var(--panel); padding: 10px; border-radius: 30px; box-shadow: var(--shadow); }
+  .frame img { border-radius: 22px; width: 100%; }
+  .shot.dark { display: none; }
+  /* After the rule above on purpose: same specificity, so the later one wins. */
+  @media (prefers-color-scheme: dark) {
+    .shot.light { display: none; }
+    .shot.dark { display: block; }
+  }
+  .caption { text-align: center; font-size: 14px; color: var(--faint); margin-top: 14px; }
+
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 60px 0 0; }
+  .fact { background: var(--panel); border-radius: 22px; padding: 20px; box-shadow: var(--shadow); }
+  .fact b { display: block; font-size: 30px; letter-spacing: -.03em; font-weight: 650; }
+  .fact span { color: var(--mute); font-size: 15px; }
+
+  section { padding: 100px 0 0; }
+  .kicker { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 650; }
+  h2 { font-size: clamp(32px, 4.2vw, 50px); line-height: 1.06; letter-spacing: -.035em; font-weight: 630; margin: 12px 0 16px; max-width: 20ch; }
+  .intro { color: var(--mute); max-width: 58ch; font-size: 18px; margin: 0; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+  .step { background: var(--panel); border-radius: 28px; padding: 26px; box-shadow: var(--shadow); }
+  .step .n { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; font-weight: 650; background: var(--well); margin-bottom: 18px; }
+  .step.hot { background: linear-gradient(150deg, var(--accent-2), var(--accent)); color: #fff; }
+  .step.hot .n { background: rgba(255,255,255,.22); }
+  .step.hot p { color: rgba(255,255,255,.88); }
+  .step h3 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.015em; }
+  .step p { margin: 0; color: var(--mute); font-size: 16px; }
+  .chat { margin-top: 18px; background: var(--well); border-radius: 16px; padding: 12px 14px; font-size: 14px; display: grid; gap: 6px; }
+  .step.hot .chat { background: rgba(255,255,255,.16); }
+  .chat span { display: block; }
+  .chat .me { font-weight: 600; }
+  code, .mono { font-family: var(--mono); font-size: .9em; }
+
+  .verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
+  .verdict { background: var(--panel); border-radius: 28px; padding: 26px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+  .verdict .chip { align-self: flex-start; border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; display: inline-flex; gap: 7px; align-items: center; }
+  .verdict .chip::before { content: ""; width: 7px; height: 7px; border-radius: 9px; background: currentColor; }
+  .chip.good { background: var(--good-soft); color: var(--good); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.bad { background: var(--bad-soft); color: var(--bad); }
+  .verdict h3 { font-size: 22px; letter-spacing: -.02em; margin: 18px 0 8px; }
+  .verdict p { margin: 0; color: var(--mute); font-size: 16px; }
+
+  .split { display: grid; grid-template-columns: 1fr; gap: 34px; margin-top: 50px; }
+  .split .crop { order: -1; }
+  .list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 26px 40px; }
+  .list li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+  .list .ico { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+  .list .ico svg { width: 18px; height: 18px; }
+  .list b { display: block; font-size: 17px; }
+  .list span { color: var(--mute); font-size: 15.5px; }
+  .crop { border-radius: 26px; overflow: hidden; background: var(--panel); padding: 10px; box-shadow: var(--shadow); }
+  .crop img { border-radius: 18px; width: 100%; }
+
+  .honest { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 40px; }
+  .limit { background: var(--panel); border-radius: 24px; padding: 22px 24px; box-shadow: var(--shadow); border-left: 4px solid var(--accent); }
+  .limit h3 { margin: 0 0 6px; font-size: 18px; }
+  .limit p { margin: 0; color: var(--mute); font-size: 15.5px; }
+
+  .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 40px; }
+  .term { background: #141414; color: #ecebe7; border-radius: 26px; padding: 22px 24px; font-family: var(--mono); font-size: 14.5px; line-height: 1.85; overflow-x: auto; }
+  .term .c { color: #8a8780; }
+  .term .p { color: var(--accent-2); user-select: none; }
+  .term-head { display: flex; gap: 7px; margin-bottom: 14px; }
+  .term-head i { width: 11px; height: 11px; border-radius: 9px; background: #3a3a3d; }
+  .needs { background: var(--panel); border-radius: 26px; padding: 24px; box-shadow: var(--shadow); }
+  .needs h3 { margin: 0 0 12px; font-size: 19px; }
+  .needs ul { margin: 0; padding-left: 20px; color: var(--mute); display: grid; gap: 8px; font-size: 15.5px; }
+  .needs li b { color: var(--ink); font-weight: 600; }
+
+  .final { margin: 110px 0 0; background: var(--strong); color: var(--on-strong); border-radius: 36px; padding: 64px 40px; text-align: center; position: relative; overflow: hidden; }
+  .final::before { content: ""; position: absolute; width: 520px; height: 520px; border-radius: 999px; right: -160px; top: -260px;
+                   background: radial-gradient(circle, rgba(234,90,40,.55), transparent 65%); }
+  .final h2 { margin: 0 auto 14px; max-width: 18ch; position: relative; }
+  .final p { position: relative; opacity: .75; margin: 0 auto 30px; max-width: 46ch; }
+  .final .btn.light { box-shadow: none; position: relative; }
+  .final .btn.ghost { background: transparent; color: var(--on-strong); border: 1px solid color-mix(in srgb, var(--on-strong) 30%, transparent); position: relative; }
+
+  footer { padding: 46px 0 60px; color: var(--faint); font-size: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  footer a { color: var(--mute); text-decoration: none; }
+
+  @media (max-width: 900px) {
+    nav.pill { display: none; }
+    .steps, .verdicts, .honest, .setup, .split, .list { grid-template-columns: 1fr; }
+    .facts { grid-template-columns: 1fr 1fr; }
+    .bar .btn.small { margin-left: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a class="pill brand" href="#"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>ox</a>
+    <nav class="pill" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#memory">Memory</a>
+      <a href="#limits">Limits</a>
+      <a href="#setup">Setup</a>
+    </nav>
+    <a class="btn dark small" href="https://github.com/ishyverma/ox"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></svg>GitHub</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <span class="tag"><b>Prototype</b>Open source · Apache-2.0 · runs on your machine</span>
+    <h1>A coding agent that knows whether it's <em>getting better</em>.</h1>
+    <p class="lede">Message ox from Telegram, Discord or your terminal. It opens a pull request on your repository — and learns from what you do with it.</p>
+    <div class="ctas">
+      <a class="btn dark" href="#setup">Try the demo</a>
+      <a class="btn light" href="https://github.com/ishyverma/ox">Read the code</a>
+    </div>
+    <p class="fine">The demo needs no keys and no tokens: <code>node dist/cli.js demo</code></p>
+
+    <div class="frame">
+      <img class="shot light" src="dashboard-light.png" alt="The ox dashboard: merge rate, tasks, a week-by-week chart of merged and closed pull requests, a spending limit and the strongest notes.">
+      <img class="shot dark" src="dashboard-dark.png" alt="The ox dashboard in dark mode.">
+    </div>
+    <p class="caption">The real dashboard, shown on <code>ox demo</code>'s invented history.</p>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><b>1</b><span>Node process</span></div>
+    <div class="fact"><b>1</b><span>SQLite file, built into Node</span></div>
+    <div class="fact"><b>1</b><span>runtime dependency</span></div>
+    <div class="fact"><b>0</b><span>servers of ours to trust</span></div>
+  </div>
+
+  <section id="how">
+    <div class="kicker">How it works</div>
+    <h2>A sentence in. A pull request out.</h2>
+    <p class="intro">The jobs that need doing occur to you away from your desk. ox takes them from wherever you are, works through the GitHub API, and hands back something you can review.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="n">1</div>
+        <h3>Message it</h3>
+        <p>From Telegram, Discord, or <code>ox task</code>. Name the repository first when you have more than one.</p>
+        <div class="chat"><span class="me">dply: the cron error says "1 parts"</span></div>
+      </div>
+      <div class="step hot">
+        <div class="n">2</div>
+        <h3>It does the work</h3>
+        <p>Recalls what it knows about the repository, reads the code, stages the change, opens a pull request. Never your main branch, never a merge.</p>
+        <div class="chat"><span>Reading src/cron.ts…</span><span>github.com/you/dply/pull/41</span></div>
+      </div>
+      <div class="step">
+        <div class="n">3</div>
+        <h3>GitHub grades it</h3>
+        <p>Whatever you do with the pull request — merge it, fix it, close it — becomes the signal its memory learns from.</p>
+        <div class="chat"><span>merged, untouched → credit</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="memory">
+    <div class="kicker">The part that's different</div>
+    <h2>Most agents have memory. ox can tell if it's any good.</h2>
+    <p class="intro">Every pull request ends one of three ways, and each one teaches something different. No extra model calls, no labelling: you were going to review it anyway.</p>
+    <div class="verdicts">
+      <div class="verdict"><span class="chip good">Merged, untouched</span><h3>It was right.</h3><p>Every note the task was handed gets credit, and rises in future recall.</p></div>
+      <div class="verdict"><span class="chip warn">Merged after your edits</span><h3>Nearly right.</h3><p>Your commits are the correction. The next task in that repository is shown exactly what you changed.</p></div>
+      <div class="verdict"><span class="chip bad">Closed</span><h3>It was wrong.</h3><p>The notes it used are blamed, and sink twice as fast as merges raise them. Three strikes and a note retires.</p></div>
+    </div>
+
+    <div class="split">
+      <div>
+        <ul class="list">
+          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m19.5 19.5-4.4-4.4"/></svg></span><div><b>See what it would be told</b><span>Type a task into the dashboard and see the exact notes ox would start with, and how each one scored.</span></div></li>
+          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v4.5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3V11"/></svg></span><div><b>Proved notes graduate</b><span>Three clean merges and no rejections, and a note can be proposed for your repository's own <code>CLAUDE.md</code>. Merge it and ox drops its private copy.</span></div></li>
+          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="15.5" y="8.5" width="3" height="8.5" rx="1"/></svg></span><div><b>The curve is drawn, not claimed</b><span>Graded pull requests week by week, so "it gets better" is something you can look at.</span></div></li>
+          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span><div><b>Your repository's rules win</b><span>Anything in <code>CLAUDE.md</code>, <code>AGENTS.md</code> or <code>CONTRIBUTING.md</code> outranks what ox remembers.</span></div></li>
+        </ul>
+      </div>
+      <div class="crop"><img src="probe.png" alt="The memory table on the ox dashboard, answering the probe 'the test suite is failing' with three ranked notes and their scores."></div>
+    </div>
+  </section>
+
+  <section id="limits">
+    <div class="kicker">Before you trust it</div>
+    <h2>What it won't do, said plainly.</h2>
+    <div class="honest">
+      <div class="limit"><h3>It cannot run your tests.</h3><p>There is no sandbox: ox reads and writes through the GitHub API, which keeps it light and costs it a test runner. Every pull request says so in its body.</p></div>
+      <div class="limit"><h3>It never merges.</h3><p>Every change is a branch and a pull request you review. Review is the safety model, and removing it would remove the product.</p></div>
+      <div class="limit"><h3>It's a prototype.</h3><p>It builds and its tests pass, but no task has yet run end to end against a real repository. The dashboard above shows invented data.</p></div>
+      <div class="limit"><h3>It needs API credits.</h3><p>Anthropic API usage isn't covered by a Claude Pro subscription. A daily budget stops it spending past the limit you set.</p></div>
+    </div>
+  </section>
+
+  <section id="setup">
+    <div class="kicker">Setup</div>
+    <h2>See it in ten seconds. Run it in ten minutes.</h2>
+    <div class="setup">
+      <div class="term">
+        <div class="term-head"><i></i><i></i><i></i></div>
+        <div class="c"># the dashboard on invented data — nothing to configure</div>
+        <div><span class="p">$ </span>git clone https://github.com/ishyverma/ox && cd ox</div>
+        <div><span class="p">$ </span>pnpm install && pnpm build</div>
+        <div><span class="p">$ </span>node dist/cli.js demo</div>
+        <div class="c"># then, for real work</div>
+        <div><span class="p">$ </span>cp .env.example .env</div>
+        <div><span class="p">$ </span>node dist/cli.js serve</div>
+      </div>
+      <div class="needs">
+        <h3>For real work you'll need</h3>
+        <ul>
+          <li><b>Node 22 or later</b> — 24 has SQLite and WebSocket built in.</li>
+          <li><b>A GitHub token</b> with Contents and Pull requests write, limited to the repositories you list.</li>
+          <li><b>Anthropic API credits</b>, via <code>ant auth login</code> or an API key.</li>
+          <li><b>Optionally a chat app</b> — a Telegram or Discord bot that answers you and nobody else. Without one, use <code>ox task</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <div class="final">
+    <h2>Read the code before you trust the agent.</h2>
+    <p>It's a few thousand lines of TypeScript and a prompt. The design document says what was left out and why.</p>
+    <div class="ctas" style="margin:0">
+      <a class="btn light" href="https://github.com/ishyverma/ox">View on GitHub</a>
+      <a class="btn ghost" href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Read the design</a>
+    </div>
+  </div>
+
+  <footer>
+    <span>ox is a working name. Apache-2.0.</span>
+    <span><a href="https://github.com/ishyverma/ox/blob/main/README.md">README</a> · <a href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Architecture</a> · <a href="https://github.com/ishyverma/ox/blob/main/PRD.md">PRD</a></span>
+  </footer>
+</main>
+</body>
+</html>

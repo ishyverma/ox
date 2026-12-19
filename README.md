@@ -73,7 +73,8 @@ light — no container, nothing to secure — and it costs something real:
 **ox cannot run your tests.** Every pull request it opens says so in its body.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the design, the trade-offs, and what was
-deliberately left out.
+deliberately left out. [`site/`](site/index.html) is the project's landing page:
+one static file and three screenshots, ready for GitHub Pages.
 
 ## Setting it up for real
 
