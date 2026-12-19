@@ -32,9 +32,30 @@ async function route(services: Services, request: IncomingMessage, response: Ser
     const stats = services.episodes.stats(repo);
     const memories = services.memories.list(repo);
     const graded = stats.merged + countClosed(services, repo);
+    // One card per repository, like the wallets on a bank dashboard.
+    const repoStats = Object.entries(services.config.repos).map(([name, link]) => {
+      const each = services.episodes.stats(name);
+      const closed = countClosed(services, name);
+      const latest = services.episodes.recent(1, name)[0];
+      return {
+        name,
+        url: link,
+        tasks: each.total,
+        merged: each.merged,
+        graded: each.merged + closed,
+        notes: services.memories.list(name).length,
+        ...(latest ? { lastAt: latest.startedAt } : {}),
+      };
+    });
+    // The greeting uses the owner of the first repository: it is the one name
+    // ox actually knows, and it needs no network call to find it.
+    const first = Object.values(services.config.repos)[0];
+    const owner = first ? (first.replace("https://github.com/", "").split("/")[0] ?? "") : "";
     send(response, 200, {
       demo,
+      owner,
       repos: Object.keys(services.config.repos),
+      repoStats,
       stats: {
         ...stats,
         spentToday: services.episodes.spentSince(startOfToday()),
