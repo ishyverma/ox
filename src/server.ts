@@ -7,7 +7,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { PAGE } from "./ui.js";
-import type { Services } from "./run.js";
+import { startOfToday, type Services } from "./run.js";
 
 export function serve(services: Services, port: number): () => void {
   const server = createServer((request, response) => {
@@ -36,6 +36,8 @@ async function route(services: Services, request: IncomingMessage, response: Ser
       repos: Object.keys(services.config.repos),
       stats: {
         ...stats,
+        spentToday: services.episodes.spentSince(startOfToday()),
+        dailyBudget: services.config.dailyBudget,
         // Only graded work counts: an open pull request is not yet a success.
         successRate: graded === 0 ? null : stats.merged / graded,
         graded,
@@ -47,6 +49,11 @@ async function route(services: Services, request: IncomingMessage, response: Ser
         suspect: memories.filter((note) => note.hurt > 0).length,
       },
     });
+    return;
+  }
+
+  if (url.pathname === "/api/curve") {
+    send(response, 200, services.episodes.curve(repo));
     return;
   }
 
