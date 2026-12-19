@@ -8,7 +8,6 @@
  * and it may come.
  */
 
-export const SCHEMA_VERSION = 1;
 
 export const SCHEMA = `
 -- Every task ox has been given. Append-only: this is the raw record.
@@ -101,3 +100,18 @@ CREATE TABLE IF NOT EXISTS threads (
 );
 CREATE INDEX IF NOT EXISTS threads_episode ON threads (episode_id);
 `;
+
+/**
+ * Changes after the first schema, applied in order to any database older than
+ * them. Never edit one that has shipped: add another. A database someone has
+ * been feeding for months is worth more than a tidy migration list.
+ */
+export const MIGRATIONS: readonly { version: number; why: string; sql: string }[] = [
+  {
+    version: 2,
+    why: "record what each task cost, so a daily cap can be enforced",
+    sql: "ALTER TABLE episodes ADD COLUMN cost_usd REAL NOT NULL DEFAULT 0",
+  },
+];
+
+export const SCHEMA_VERSION = MIGRATIONS.reduce((latest, step) => Math.max(latest, step.version), 1);

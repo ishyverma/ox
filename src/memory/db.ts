@@ -1,6 +1,6 @@
 /** Opening the database, and the few settings that matter for a local daemon. */
 import { DatabaseSync } from "node:sqlite";
-import { SCHEMA, SCHEMA_VERSION } from "./schema.js";
+import { MIGRATIONS, SCHEMA, SCHEMA_VERSION } from "./schema.js";
 
 export type Db = DatabaseSync;
 
@@ -14,16 +14,33 @@ export function openDb(path: string): Db {
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec(SCHEMA);
-
-  const found = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-  if (found === 0) {
-    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  } else if (found !== SCHEMA_VERSION) {
-    throw new Error(
-      `${path} was written by schema version ${found}; this build expects ${SCHEMA_VERSION}. Move the file aside to start fresh.`,
-    );
-  }
+  migrate(db, path);
   return db;
+}
+
+/**
+ * Brings an older database up to date. The base schema is version 1; a file
+ * with no version yet has just been created by it, or predates versioning,
+ * and is treated the same way.
+ */
+export function migrate(db: Db, path = "the database"): number {
+  const found = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (found > SCHEMA_VERSION) {
+    throw new Error(`${path} was written by a newer ox (schema ${found}, this build knows ${SCHEMA_VERSION}). Upgrade ox rather than lose what it knows.`);
+  }
+  let current = Math.max(found, 1);
+  let applied = 0;
+  for (const step of [...MIGRATIONS].sort((a, b) => a.version - b.version)) {
+    if (step.version <= current) continue;
+    transact(db, () => {
+      db.exec(step.sql);
+      db.exec(`PRAGMA user_version = ${step.version}`);
+    });
+    current = step.version;
+    applied += 1;
+  }
+  if (found === 0 && applied === 0) db.exec(`PRAGMA user_version = ${current}`);
+  return applied;
 }
 
 /** Runs the work in a transaction, rolling back if it throws. */
