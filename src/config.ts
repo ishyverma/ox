@@ -11,14 +11,14 @@ export interface Config {
   repos: Record<string, string>;
   /** The repo used when a task doesn't name one. */
   defaultRepo?: string;
-  /** Dollars one task may spend before the session pauses. */
-  budget: number;
-  /** How many tasks may run at once. Bounded because every session bills runtime. */
+  /** How many tasks may run at once. Bounded because each one costs tokens. */
   concurrency: number;
-  /** Whether the agent may read the web. Off unless asked for. */
-  web: boolean;
-  /** Where the bridge remembers which chat thread belongs to which session. */
-  statePath: string;
+  /** Everything ox knows: episodes, outcomes, memories. */
+  dbPath: string;
+  /** Where the dashboard listens, on localhost only. */
+  port: number;
+  /** How often to ask GitHub what happened to the pull requests ox opened. */
+  sweepMinutes: number;
 }
 
 export class ConfigError extends Error {
@@ -57,6 +57,17 @@ export function parseRepos(raw: string): Record<string, string> {
   return repos;
 }
 
+/** A whole number from the environment, or the default, refusing anything else. */
+function whole(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new ConfigError(`${name} "${raw}" isn't a whole number from ${min} to ${max}.`, `Use one, or leave it unset for ${fallback}.`);
+  }
+  return value;
+}
+
 function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
   const value = env[name]?.trim();
   if (!value) throw new ConfigError(`${name} isn't set.`, fix);
@@ -91,12 +102,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const only = Object.keys(repos).length === 1 ? Object.keys(repos)[0] : undefined;
   const defaultRepo = defaultRaw ?? only;
 
-  const budgetRaw = env.OX_BUDGET?.trim() ?? "2";
-  const budget = Number(budgetRaw);
-  if (!Number.isFinite(budget) || budget <= 0) {
-    throw new ConfigError(`OX_BUDGET "${budgetRaw}" isn't an amount in dollars.`, "Use a number, such as 2.");
-  }
-
   const concurrencyRaw = env.OX_CONCURRENCY?.trim() ?? "2";
   const concurrency = Number(concurrencyRaw);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) {
@@ -109,9 +114,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     githubToken,
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
-    budget,
     concurrency,
-    web: /^(1|true|yes)$/i.test(env.OX_WEB?.trim() ?? ""),
-    statePath: env.OX_STATE?.trim() || "ox-state.json",
+    dbPath: env.OX_DB?.trim() || "ox.db",
+    port: whole(env, "OX_PORT", 4319, 1024, 65535),
+    sweepMinutes: whole(env, "OX_SWEEP_MINUTES", 15, 1, 1440),
   };
 }
