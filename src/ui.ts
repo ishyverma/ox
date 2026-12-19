@@ -144,7 +144,9 @@ async function draw() {
         '<span class="pill">' + esc(m.kind) + "</span>",
         '<span class="mono">' + esc(m.repo) + "</span>",
         '<div class="note"><b>' + esc(m.subject) + "</b><p>" + esc(m.body) + "</p>" +
-          (m.retiredAt ? '<p class="bad">retired — ' + esc(m.retiredCause) + "</p>" : "") + "</div>",
+          (m.retiredAt ? '<p class="' + (String(m.retiredCause).startsWith("now in CLAUDE.md") ? "good" : "bad") + '">retired — ' + esc(m.retiredCause) + "</p>" : "") +
+          (m.graduatedPr > 0 && !m.retiredAt ? '<p class="warn">proposed for CLAUDE.md in #' + m.graduatedPr + "</p>" : "") +
+          (m.graduatedPr < 0 ? '<p class="soft">kept with ox: the owner closed #' + -m.graduatedPr + "</p>" : "") + "</div>",
         (m.helped ? '<span class="good">+' + m.helped + "</span> " : "") +
           (m.hurt ? '<span class="bad">−' + m.hurt + "</span>" : "") ||
           '<span class="soft">untested</span>',
@@ -157,7 +159,7 @@ async function draw() {
         return [
           '<span class="soft">' + ago(e.startedAt) + "</span>",
           '<span class="mono">' + esc(e.repo) + "</span>",
-          esc(e.request).slice(0, 160) + (e.summary ? '<p class="soft" style="margin:.2rem 0 0">' + esc(e.summary).slice(0, 200) + "</p>" : ""),
+          (e.kind === "graduation" ? '<span class="pill warn">graduation</span> ' : "") + esc(e.request).slice(0, 160) + (e.summary ? '<p class="soft" style="margin:.2rem 0 0">' + esc(e.summary).slice(0, 200) + "</p>" : ""),
           '<span class="pill ' + cls + '">' + label + "</span>" +
             (e.prUrl ? ' <a href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer">#' + e.prNumber + "</a>" : ""),
         ];

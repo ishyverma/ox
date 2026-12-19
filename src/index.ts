@@ -9,6 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { GitHub } from "./github.js";
+import { graduate } from "./graduate.js";
 import { openDb } from "./memory/db.js";
 import { Episodes } from "./memory/episodes.js";
 import { sweep } from "./memory/learn.js";
@@ -27,6 +28,7 @@ const HELP = `Send me a task and I'll open a pull request.
   /repos     repositories I can work in
   /status    what I'm doing, and what it has cost
   /memory    what I've learned
+  /graduate  propose proved notes for the repo's CLAUDE.md
   /help      this`;
 
 async function main(): Promise<void> {
@@ -164,7 +166,7 @@ async function handle(deps: Deps, message: Incoming): Promise<void> {
   }
 }
 
-async function command(deps: Deps, message: Incoming, name: string, _rest: string): Promise<void> {
+async function command(deps: Deps, message: Incoming, name: string, rest: string): Promise<void> {
   const { services, telegram, queue, config } = deps;
   switch (name) {
     case "start":
@@ -201,7 +203,25 @@ async function command(deps: Deps, message: Incoming, name: string, _rest: strin
       const lines = notes
         .slice(0, 30)
         .map((note) => `[${note.kind}] ${note.repo}/${note.subject}: ${note.body} (+${note.helped}/-${note.hurt})`);
-      await telegram.send(message.chatId, `${notes.length} note(s)\n\n${lines.join("\n")}`, message.messageId);
+      const ready = Object.keys(config.repos).filter((repo) => services.memories.graduationCandidates(repo).length > 0);
+      const hint = ready.length > 0 ? `\n\nReady to graduate into CLAUDE.md: ${ready.join(", ")}. Send /graduate.` : "";
+      await telegram.send(message.chatId, `${notes.length} note(s)\n\n${lines.join("\n")}${hint}`, message.messageId);
+      return;
+    }
+    case "graduate": {
+      const repo = rest.trim().toLowerCase() || config.defaultRepo;
+      if (!repo) {
+        await telegram.send(message.chatId, `Which repository? /graduate ${Object.keys(config.repos)[0]}`, message.messageId);
+        return;
+      }
+      const result = await graduate(services, repo);
+      await telegram.send(
+        message.chatId,
+        result.pr
+          ? `Proposed ${result.notes.length} note(s) for ${repo}'s CLAUDE.md:\n${result.pr.url}\n\nMerge it and I'll drop my own copies. Close it and I'll keep them, and won't ask again.`
+          : (result.reason ?? "Nothing to graduate."),
+        message.messageId,
+      );
       return;
     }
     default:
