@@ -19,6 +19,8 @@ export interface Config {
   port: number;
   /** How often to ask GitHub what happened to the pull requests ox opened. */
   sweepMinutes: number;
+  /** Dollars ox may spend in a day before it refuses new tasks. */
+  dailyBudget: number;
 }
 
 export class ConfigError extends Error {
@@ -55,6 +57,17 @@ export function parseRepos(raw: string): Record<string, string> {
     repos[(named ? named[1]! : repoName(url)).toLowerCase()] = url;
   }
   return repos;
+}
+
+/** A positive dollar amount from the environment, or the default. */
+function dollars(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new ConfigError(`${name} "${raw}" isn't an amount in dollars.`, `Use a number such as 5, or leave it unset for ${fallback}.`);
+  }
+  return value;
 }
 
 /** A whole number from the environment, or the default, refusing anything else. */
@@ -118,5 +131,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: env.OX_DB?.trim() || "ox.db",
     port: whole(env, "OX_PORT", 4319, 1024, 65535),
     sweepMinutes: whole(env, "OX_SWEEP_MINUTES", 15, 1, 1440),
+    dailyBudget: dollars(env, "OX_DAILY_BUDGET", 5),
   };
 }

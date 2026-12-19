@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { GitHub, Change } from "./github.js";
 import type { MemoryStore, Scored } from "./memory/store.js";
+import { costOf } from "./cost.js";
 import { runTool, TOOLS, type ToolContext } from "./tools.js";
 
 export const MODEL = "claude-opus-5-5";
@@ -42,6 +43,8 @@ export interface RunOutput {
   messages: Anthropic.MessageParam[];
   inputTokens: number;
   outputTokens: number;
+  /** Dollars, with cache reads and writes priced at their own rates. */
+  costUsd: number;
 }
 
 /** What ox knows, put in front of the model before it starts. */
@@ -78,6 +81,7 @@ export async function runAgent(
 
   let inputTokens = 0;
   let outputTokens = 0;
+  let costUsd = 0;
   let lastText = "";
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
@@ -95,9 +99,10 @@ export async function runAgent(
     const response = await stream.finalMessage();
     inputTokens += response.usage.input_tokens;
     outputTokens += response.usage.output_tokens;
+    costUsd += costOf(MODEL, response.usage);
 
     if (response.stop_reason === "refusal") {
-      return { result: { kind: "answered", summary: "Claude declined this one." }, messages, inputTokens, outputTokens };
+      return { result: { kind: "answered", summary: "Claude declined this one." }, messages, inputTokens, outputTokens, costUsd };
     }
 
     const text = response.content
@@ -115,7 +120,7 @@ export async function runAgent(
     const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
     if (calls.length === 0) {
       // No tools and no pull request: it has said its piece.
-      return { result: { kind: "answered", summary: lastText }, messages, inputTokens, outputTokens };
+      return { result: { kind: "answered", summary: lastText }, messages, inputTokens, outputTokens, costUsd };
     }
 
     // Every result goes back in one user message. Splitting them teaches the
@@ -140,10 +145,11 @@ export async function runAgent(
         messages,
         inputTokens,
         outputTokens,
+        costUsd,
       };
     }
     if (ctx.finished?.kind === "asked") {
-      return { result: { kind: "asked", question: ctx.finished.question }, messages, inputTokens, outputTokens };
+      return { result: { kind: "asked", question: ctx.finished.question }, messages, inputTokens, outputTokens, costUsd };
     }
   }
 
@@ -152,5 +158,6 @@ export async function runAgent(
     messages,
     inputTokens,
     outputTokens,
+    costUsd,
   };
 }

@@ -16,6 +16,7 @@ export interface Episode {
   error?: string;
   inputTokens: number;
   outputTokens: number;
+  costUsd: number;
   startedAt: string;
   endedAt?: string;
   verdict?: Verdict;
@@ -33,6 +34,7 @@ interface Row {
   error: string | null;
   input_tokens: number;
   output_tokens: number;
+  cost_usd: number;
   started_at: string;
   ended_at: string | null;
   verdict?: Verdict | null;
@@ -50,6 +52,7 @@ const toEpisode = (row: Row): Episode => ({
   ...(row.error === null ? {} : { error: row.error }),
   inputTokens: row.input_tokens,
   outputTokens: row.output_tokens,
+  costUsd: row.cost_usd ?? 0,
   startedAt: row.started_at,
   ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
   ...(row.verdict === null || row.verdict === undefined ? {} : { verdict: row.verdict }),
@@ -64,18 +67,18 @@ export class Episodes {
     this.db
       .prepare("INSERT INTO episodes (id, repo, request, status, started_at) VALUES (?, ?, ?, 'running', ?)")
       .run(id, repo, request, at);
-    return { id, repo, request, status: "running", inputTokens: 0, outputTokens: 0, startedAt: at };
+    return { id, repo, request, status: "running", inputTokens: 0, outputTokens: 0, costUsd: 0, startedAt: at };
   }
 
   finish(
     id: string,
-    patch: { status: Status; summary?: string; error?: string; prNumber?: number; prUrl?: string; branch?: string; inputTokens?: number; outputTokens?: number },
+    patch: { status: Status; summary?: string; error?: string; prNumber?: number; prUrl?: string; branch?: string; inputTokens?: number; outputTokens?: number; costUsd?: number },
   ): void {
     this.db
       .prepare(
         `UPDATE episodes
             SET status = ?, summary = ?, error = ?, pr_number = ?, pr_url = ?, branch = ?,
-                input_tokens = ?, output_tokens = ?, ended_at = ?
+                input_tokens = ?, output_tokens = ?, cost_usd = ?, ended_at = ?
           WHERE id = ?`,
       )
       .run(
@@ -87,6 +90,7 @@ export class Episodes {
         patch.branch ?? null,
         patch.inputTokens ?? 0,
         patch.outputTokens ?? 0,
+        patch.costUsd ?? 0,
         now(),
         id,
       );
@@ -143,6 +147,12 @@ export class Episodes {
       .run(episodeId, verdict, humanDiff ?? null, now());
   }
 
+  /** Dollars spent on tasks started since a moment: what a daily cap checks. */
+  spentSince(iso: string): number {
+    const row = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM episodes WHERE started_at >= ?").get(iso) as { spent: number };
+    return row.spent;
+  }
+
   /** The numbers the dashboard leads with. */
   stats(repo?: string): {
     total: number;
@@ -152,6 +162,7 @@ export class Episodes {
     failed: number;
     inputTokens: number;
     outputTokens: number;
+    costUsd: number;
   } {
     const where = repo ? "WHERE e.repo = ?" : "";
     const sql = `SELECT
@@ -161,7 +172,8 @@ export class Episodes {
         SUM(CASE WHEN e.status = 'answered' THEN 1 ELSE 0 END)              AS asked,
         SUM(CASE WHEN e.status = 'failed' THEN 1 ELSE 0 END)                AS failed,
         COALESCE(SUM(e.input_tokens), 0)                                    AS input_tokens,
-        COALESCE(SUM(e.output_tokens), 0)                                   AS output_tokens
+        COALESCE(SUM(e.output_tokens), 0)                                   AS output_tokens,
+        COALESCE(SUM(e.cost_usd), 0)                                        AS cost_usd
       FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id ${where}`;
     const row = (repo ? this.db.prepare(sql).get(repo) : this.db.prepare(sql).get()) as unknown as Record<string, number | null>;
     return {
@@ -172,6 +184,7 @@ export class Episodes {
       failed: row.failed ?? 0,
       inputTokens: row.input_tokens ?? 0,
       outputTokens: row.output_tokens ?? 0,
+      costUsd: row.cost_usd ?? 0,
     };
   }
 }
