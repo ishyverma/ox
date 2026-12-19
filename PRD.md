@@ -1,9 +1,10 @@
 # ox — product requirements
 
-**Status:** the bridge and the agent are written; no task has run end to end
-yet. Written 19 December 2026. `ox` is a working name.
+**Status:** built and tested; no task has run end to end against a real
+repository yet. Written 19 December 2026, revised the same day after the design
+moved off Managed Agents — see §5. `ox` is a working name.
 
-Message it on Telegram. It works in your repository and sends back a pull
+Message it on Telegram or Discord, or give it a task from the terminal. It works in your repository and sends back a pull
 request. You run it yourself, on your own keys, and it learns how your code
 works as you use it.
 
@@ -40,19 +41,20 @@ than fixes. A triage message — "look at #214 and open a PR if it's simple" —
 is worth a lot when it costs one sentence.
 
 **Not for:** teams that need audit trails, approval chains or seats. ox has
-no accounts, no dashboard and no multi-user model. One person, their keys,
+no accounts, no hosted service and no multi-user model. One person, their keys,
 their repositories.
 
 ## 3. What ox promises
 
-1. **One message is the whole interface.** No dashboard, no web app, no CLI
-   required. You send a sentence; you get a pull request link.
+1. **One message is the whole interface.** You send a sentence; you get a pull
+   request link. The local dashboard and the terminal are there if you want
+   them, never required.
 2. **It never pushes to your main branch.** Every change arrives as a branch and
    a pull request. You review it like anyone else's work.
-3. **It runs on your account.** Your Anthropic key, your GitHub token, your
-   repositories. There is no ox service, no ox database, nothing of
-   yours on anybody's server but Anthropic's and GitHub's — the two you were
-   already using.
+3. **It runs on your machine and your accounts.** Your Anthropic key, your
+   GitHub token, your repositories, one SQLite file. There is no ox service and
+   nothing of yours on anybody's server but Anthropic's and GitHub's — the two
+   you were already using.
 4. **It tells you what it did, in the thread.** Progress while it works, the
    diff summary when it's done, and the reason when it gives up.
 5. **It gets better the more you use it.** What it learns about a repository is
@@ -63,111 +65,92 @@ their repositories.
 ## 4. How it works
 
 ```
-Telegram  ──►  ox bridge  ──►  Managed Agents session
-(your phone)   (your machine)      (Anthropic-hosted sandbox)
-                                     │
-                                     ├─ bash, file edits, tests
-                                     ├─ git clone / branch / push   (your GitHub token, via a vault)
-                                     └─ memory store                (what it has learned about the repo)
-                                     │
-Telegram  ◄──  ox bridge  ◄──────┘
-(PR link)      (streams events)
+Telegram ┐
+Discord  ┼─► ox (your machine) ──► Claude, Messages API with tool use
+terminal ┘     │                        │
+               │                        └─► GitHub REST: read, propose, open PR
+               └─ SQLite: what happened, what GitHub said, what it learned
 ```
 
-**The bridge** is the only part this project writes: a small long-running
-process that holds your Telegram bot token, maps each chat thread to a session,
-forwards your messages in, and streams the agent's events back out as replies.
-It is deliberately thin. It owns no agent loop, no sandbox and no repository
-checkout.
+One Node process on your machine. A message becomes a task; the task recalls
+what ox knows about that repository, runs an agent loop whose tools read the
+repository and stage whole-file changes through the GitHub API, and ends as a
+pull request, a question, or an honest failure. Later, the sweeper asks GitHub
+what happened to the pull request, and that answer is what the memory learns from.
 
-**The agent and its sandbox are Anthropic's Managed Agents.** Each session gets
-a container where bash, file edits and tests run. That is the single biggest
-decision in this document, so §5 explains it.
+[ARCHITECTURE.md](ARCHITECTURE.md) is the detailed design.
 
-**The work** is the ordinary shape: clone, branch, read, edit, run the tests,
-commit, push, open the pull request, report the link.
+## 5. Why there is no sandbox, and what it costs
 
-## 5. Why Managed Agents, and what it costs
+The first design ran the agent in Anthropic's Managed Agents, with a hosted
+container per task. It was dropped, deliberately, for three reasons: it bills
+session runtime on top of tokens, it is in beta, and a container is the heaviest
+thing in the system when the goal is something that runs lightly on a laptop and
+shows off its memory rather than its infrastructure.
 
-A coding agent needs a machine where it can run untrusted-ish commands against a
-checkout. That is a sandbox, and building one is most of the work: isolation,
-cleanup, resource limits, concurrency, secrets that don't leak into the
-container. Managed Agents provides it, along with the agent loop, memory stores
-and credential vaults.
+**What replaced it:** the agent has no shell. Its tools read files, search code,
+stage whole-file changes and open a pull request — all through the GitHub API.
+Nothing executes on your machine or anyone else's.
 
-**What this buys:** the project has no sandbox to secure, no agent loop to
-maintain, no queue, no state files, no scheduler. The bridge is a few hundred
-lines instead of a few thousand. Fewer places to get security wrong is the point,
-not a nice-to-have, since the thing holds a token that can push to your repos.
-
-**What it costs, stated plainly:**
-
-- Managed Agents is **in beta**. The API can change under us.
-- It bills **session runtime on top of tokens**. A long session costs more than
-  the same tokens would through the Messages API.
-- It **keeps session history until it is deleted**. That history includes your
-  code.
-- It is **not available under Zero Data Retention or a HIPAA BAA**. If you need
-  either, this design does not fit.
-
-**The alternative, if those terms don't suit:** host the loop yourself on the
-Messages API with the SDK's tool runner, and bring your own sandbox — a
-container or a `self_hosted` environment. The agent's prompt, tools and memory
-design carry over unchanged; only the execution layer swaps. §9 keeps that door
-open deliberately.
+**What that costs, plainly: ox cannot run your tests.** A sandboxed agent would
+run the suite and iterate until it passes; ox has to be right by reading. The
+prompt is written around that — read more, change less, prefer the change whose
+correctness is obvious — and every pull request says what could not be verified.
+This is the right trade for small jobs reviewed by a human. It would be the wrong
+trade for unattended refactoring, and the honest fix then would be a sandbox, not
+a cleverer prompt.
 
 ## 6. How it gets better with time
 
-Three layers, cheapest first.
+Memory is the easy half. The hard half is knowing which memories were any good,
+and GitHub supplies that for free: every pull request is merged untouched, merged
+after you edited it, or closed.
 
-**1. A memory store per repository.** Managed Agents memory stores persist
-across sessions. After each task the agent writes what it learned: the build and
-test commands, where things live, conventions it had to infer, a mistake it
-made and what the fix was. The next session starts knowing them.
+1. **Notes, ranked.** The model writes small notes as it works — commands,
+   layout, conventions, rules you gave, mistakes it made. Recall ranks them by
+   relevance and by record, and rules and mistakes always apply.
+2. **Graded by outcome.** A merge credits the notes that task was handed; a
+   closed pull request blames them. A note that keeps preceding rejections is
+   retired.
+3. **Corrections shown.** When you push a fix onto ox's pull request before
+   merging, your diff is shown to the next task in that repository.
+4. **Graduated.** A note followed by three clean merges and no rejections can be
+   proposed for the repository's own `CLAUDE.md`. Merged, it leaves ox's memory
+   and lives in the repository, where every tool reads it.
+5. **Measured.** The merge rate is plotted week by week, so improvement is
+   something you can see rather than something claimed.
 
-**2. Corrections become durable.** When you reply "no — we use `pnpm`, not
-`npm`" or "don't touch that file", the agent is instructed to record it as a
-rule, not just act on it. The thing you only say once is the thing most worth
-keeping.
-
-**3. The repository's own instructions win.** If a repo has `CLAUDE.md`, an
-`AGENTS.md` or a `.claude/skills` directory, that is read as authoritative and
-overrides anything learned. Learned memory is a guess that proved useful;
-written instructions are the rule. When they disagree, the file wins and the
-memory is corrected.
+The repository's own instructions always win over anything ox remembers.
 
 **What it does not do:** fine-tune, train on your code, or share anything
 learned between users. Memory is per-install and per-repository.
 
 ## 7. Open source, run on your own account
 
-The repository ships the bridge, the agent definition, and the setup that wires
-them together. A user supplies three things and nothing else:
+You clone it, set a few environment variables, and run it. A user supplies:
 
-| What | Why | Where it lives |
-|---|---|---|
-| Anthropic credentials | the model and the sandbox | `ant auth login`, or `ANTHROPIC_API_KEY` |
-| A GitHub token | clone, push, open pull requests | a Managed Agents vault, not the container |
-| A Telegram bot token | the chat front end | the bridge's own environment |
+| What | Why |
+|---|---|
+| Anthropic credentials | the model. A Claude **Pro** subscription does not include API credits; Max, Ultra and Team do |
+| A GitHub token | read repositories and open pull requests, scoped to the ones you list |
+| A Telegram or Discord bot (optional) | the chat front end; without one, use the terminal |
 
-The agent's prompt and tool configuration live in `src/prompt.ts` and
-`src/setup.ts`, reviewable in git like the rest of the code rather than buried in
-an API call nobody can read. `pnpm setup` creates them once and updates the
-stored agent in place afterwards, keeping its ID so versions stay comparable.
-Improving the agent is a pull request against this repository, which is what
-makes the open-source part real rather than decorative. (Defining them as
-`ant apply` files instead would also work, and may be worth moving to.)
+`ox demo` shows the whole thing on invented data with none of the above, so
+someone deciding whether to bother can see it first.
 
-Only you can talk to your bot: the bridge answers one allow-listed Telegram
-user ID and ignores everyone else.
+The agent's prompt and tools are TypeScript in `src/`, reviewable in git like the
+rest. Improving the agent is a pull request, which is what makes the open-source
+part real rather than decorative.
+
+Only you can talk to your bot: each channel answers one owner's ID and ignores
+everyone else without replying.
 
 ## 8. Non-goals
 
 - **A hosted version.** No sign-up, no server, no database, nothing to breach.
-- **Other chat apps, at first.** Slack and Discord are easy additions on the
-  same bridge. WhatsApp needs either a Meta business account, app review and a
-  dedicated number, or a library that risks your number being banned — so it
-  waits until the rest works.
+- **WhatsApp, for now.** It needs either a Meta business account, app review and
+  a dedicated number, or a library that risks your number being banned. Slack is
+  a single file on the existing channel seam and simply isn't written.
 - **Being a general assistant.** Email, calendar and real-world errands are a
   different product. This one touches repositories.
 - **Autonomy past the pull request.** It does not merge, deploy, or push to a
@@ -187,67 +170,80 @@ user ID and ignores everyone else.
 ## 10. Roadmap
 
 ### Phase 0 — One task, end to end
-- [x] The agent definition: prompt, toolset, permissions (`src/prompt.ts`, `src/setup.ts`)
-- [x] A vault holding the GitHub token, so the container never sees it directly
-- [x] The bridge: Telegram long-poll in, session events out, one allow-listed user
-- [x] A dollar cap on every session, so one task can't run away
-- [ ] Clone → branch → edit → test → push → PR, on one real repository
+- [x] The agent: prompt, eight tools, a loop that records every turn
+- [x] GitHub over REST: read, stage, open a pull request, no working copy
+- [x] Telegram and Discord, one owner each; a terminal interface
+- [x] A daily spending cap, checked before a task starts
+- [ ] **One real task on one real repository, merged.** Nothing else on this list
+      is proven until this is.
 - [ ] Prove it from a phone, away from the desk. That's the whole thesis
 
 ### Phase 1 — Usable daily
-- [ ] Thread per task; reply in a thread to iterate on the same session
-- [ ] Progress while it works, not silence then a wall of text
-- [ ] `/repos`, `/cancel`, `/status`
-- [ ] Setup that a stranger can follow: one doc, three tokens, no guessing
+- [x] Progress while it works, not silence then a wall of text
+- [x] `/repos`, `/status`, `/memory`, `/graduate`
+- [ ] **Reply to continue a task.** The first design did this; the rewrite
+      dropped it, and today a reply starts a fresh task with no memory of the
+      conversation. A regression, recorded rather than hidden.
+- [ ] A durable queue, so a task queued when ox stops isn't lost
+- [ ] Setup that a stranger can follow: one doc, two tokens, no guessing
 
 ### Phase 2 — It learns
-- [ ] A memory store per repository, written after each task
-- [ ] Corrections recorded as rules
-- [ ] `CLAUDE.md` / `AGENTS.md` / `.claude/skills` read as authoritative
-- [ ] `/forget` and a way to read back what it thinks it knows — memory you
-      can't inspect is memory you can't trust
+- [x] Notes written by the model, ranked by relevance and record
+- [x] Pull request outcomes credit, blame and retire notes
+- [x] The owner's corrections shown to the next task
+- [x] Proved notes graduate into `CLAUDE.md`, with the owner's approval
+- [x] The learning curve on the dashboard
+- [x] A dashboard where you can see what a task would be told before it starts
+- [ ] `/forget` — memory you can't remove is memory you can't trust
+- [ ] Revert detection, the strongest negative signal, which the schema already
+      has a place for
+- [ ] A held-out eval, so a prompt change that doesn't help doesn't ship
 
 ### Phase 3 — Reach
-- [ ] Slack and Discord on the same bridge
 - [ ] Triage from an issue link
-- [ ] Scheduled work, via deployments ("every Monday, check for stale deps")
-- [ ] WhatsApp, done properly
+- [ ] Scheduled work ("every Monday, check for stale dependencies")
+- [ ] Slack; WhatsApp, done properly
 
 ### Phase 4 — Later
-- [ ] Review existing PRs, not just open new ones
+- [ ] Review existing pull requests, not just open new ones
 - [ ] More than one repository in one task
-- [ ] A Messages API execution path, for people who want no hosted sandbox
+- [ ] An optional sandbox, for people who want tests run before the pull request
 
 ## 11. Risks
 
-**It holds a token that can push to your repositories.** This is the whole risk
-surface. Mitigations: the token lives in a vault and is substituted at egress,
-never the default branch, never a merge, every change via pull request, and the
-bot answers exactly one Telegram user.
+**It holds a token that can open pull requests on your repositories.** That is
+the whole risk surface. Mitigations: scoped to the repositories you list, never
+the default branch, never a merge, and the model's tools cannot execute code, so
+a prompt injection in a repository file can at worst produce a bad pull request
+— which review exists to catch.
 
-**Telegram is not a secure channel.** Task text and PR links pass through it.
-Don't paste secrets at your bot. Worth saying in the README rather than hoping.
+**Chat apps are not secure channels.** Task text and pull request links pass
+through them. Don't paste secrets at your bot.
 
-**Managed Agents is beta** (§5). The API may change; the bridge should isolate
-those calls so a change is one file, not a rewrite.
+**It cannot run the tests** (§5). A pull request that reads as correct can still
+fail CI. Every one says so; the risk is a reviewer who stops reading the footer.
 
-**Session cost is easy to misjudge.** Runtime billing plus tokens, on a long
-task, is a bill people won't predict. A session budget is Phase 1, not Phase 3 —
-the lesson from watching an AWS guardrail block the wrong five services while
-leaving the expensive ones open is that guardrails have to match where the money
-actually goes.
+**Cost is easy to misjudge.** Hence a daily cap rather than a per-task one: the
+lesson from watching an AWS guardrail block the cheap services while leaving the
+expensive ones open is that a guardrail has to sit where the money actually goes.
 
-**An agent that is usually right is dangerous at scale.** Ten PRs a day that
-each need careful review is worse than none. The product has to stay a tool that
-does what you asked and stops, not one that fills your queue.
+**An agent that is usually right is dangerous at scale.** Ten pull requests a day
+that each need careful review is worse than none. The product has to stay a tool
+that does what you asked and stops, not one that fills your queue.
+
+**A learning signal can be gamed by the thing it grades.** If ox learned to open
+only trivially mergeable pull requests, its merge rate would rise while its
+usefulness fell. The curve plots merged-untouched rather than merged for this
+reason, but it is a measure of the system, not of value.
 
 ## 12. Open questions
 
 - The name. `ox` is a placeholder.
-- Does the bridge run on a laptop, a Raspberry Pi, or a small VPS? It must be
-  reachable whenever you message it, which argues against a laptop.
-- One session per task, or one long-lived session per repository? Sessions
-  carry context, which is useful, but they also carry cost and confusion.
+- Where does it run? It must be reachable whenever you message it, which argues
+  for a small always-on machine over a laptop.
+- Should a reply continue the task, or should every message stand alone? The
+  first is more natural and the second is simpler; today it is the second, by
+  accident rather than decision.
 - Should it ever answer a question without touching code ("why does this test
   fail?"), or is read-only work a different mode?
 - How much should it say while working? Silence feels broken; narration is noise.
