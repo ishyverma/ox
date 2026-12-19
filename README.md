@@ -1,129 +1,151 @@
 # ox
 
-Message a coding agent on Telegram. It works in your repository and sends back
-a pull request.
+Message a coding agent on Telegram. It reads your repository, opens a pull
+request, and remembers what it learned so the next task goes better.
 
-`ox` is a working name, and this is an early prototype: the pieces are
-written and typecheck, but it has not yet run a task end to end against a real
-repository. Don't point it at anything you care about yet.
+Runs on your machine. Your Anthropic key, your GitHub token, your repositories.
+No service, no account, no database but the file in this folder.
 
 ```
-you:     dply: the cron error message says "1 parts" when it should say "1 part"
-ox:  Looking at cron.ts…
-ox:  Fixed the pluralisation and added a test for it.
-         https://github.com/ishyverma/dply/pull/7
+you:  dply: the cron error says "1 parts" when it should say "1 part"
+ox:   Reading src/cron.ts…
+ox:   https://github.com/you/dply/pull/41
 ```
 
-You run it yourself. There is no ox service, no account and no database —
-your Anthropic credentials, your GitHub token, your repositories.
+`ox` is a working name, and this is an early prototype: it builds, it is
+tested, and **no task has yet run end to end against a real repository.**
+
+## What makes it interesting
+
+Most agents have memory. Few have a way of knowing whether the memory is any
+good. ox grades itself against the only honest signal available — what happens
+to the pull request:
+
+| GitHub says | ox concludes |
+|---|---|
+| merged, untouched | the notes it used were right — credit them |
+| merged after your edits | nearly right; your commits are the correction |
+| closed unmerged | wrong — blame them |
+
+Notes that keep preceding rejections are retired. Notes that keep preceding
+merges rise. The dashboard shows the whole thing, including a box where you can
+type a task and see **exactly what the model would be told before it starts**,
+with scores — so the ranking is something you can inspect rather than trust.
 
 ## How it works
 
-The agent loop and the sandbox it works in are Anthropic's
-[Managed Agents](https://platform.claude.com/docs/en/build-with-claude). This
-project is the bridge between that and Telegram: it holds your bot token, maps
-each chat thread to a session, and streams what the agent does back as replies.
-It owns no sandbox and no agent loop, which is why it's a few hundred lines.
+```
+Telegram ──► ox (your machine) ──► Claude (Messages API, tool use)
+                │                        │
+                │                        └─► GitHub REST: read, propose, open PR
+                ├─ SQLite: episodes, outcomes, memories
+                ├─ dashboard on localhost
+                └─ sweeper: asks GitHub what happened, grades the memory
+```
 
-Your GitHub token is never placed inside the sandbox. Pushes are routed through
-Anthropic's git proxy and the pull request is opened through GitHub's MCP server
-using a credential held in a vault, so code running in the container — including
-code the agent wrote — cannot read it.
+There is **no sandbox**. The agent reads through the GitHub API and proposes
+whole-file changes; the commit is built from blobs and pushed as a branch. That
+keeps ox light on your machine — one Node process and a SQLite file — and means
+there is no container to secure.
 
-## What you need
-
-- Node.js 22 or later, and pnpm
-- An Anthropic account with Managed Agents access
-- A Telegram bot token, from [@BotFather](https://t.me/botfather)
-- A GitHub token for the repositories ox may touch
+The cost is real and stated everywhere it matters: **ox cannot run your tests.**
+Every pull request it opens says so in its own body.
 
 ## Setting it up
+
+You need Node 22+ (24 recommended — SQLite is built in), a Telegram bot token
+from [@BotFather](https://t.me/botfather), a GitHub token, and Anthropic API
+credentials.
 
 ```sh
 pnpm install
 cp .env.example .env     # then fill it in
-pnpm setup               # creates the agent, environment, vault and memory stores
 pnpm build && pnpm start
 ```
 
-`pnpm setup` is safe to run again: it reuses anything it already made, recorded
-in `ox-setup.json`. Run it after changing the prompt to push the new version
-to the stored agent.
+Then open http://localhost:4319 and message your bot.
 
-Then message your bot:
+**Anthropic credentials:** `ant auth login`, or set `ANTHROPIC_API_KEY`. Note
+that a Claude **Pro** subscription does not include API credits and cannot pay
+for this — Max, Ultra and Team include monthly API credits you can link to a
+Console organisation, or you can buy credits directly.
 
-```
-fix the flaky test in auth.spec.ts
-dply: bump the pnpm version in CI
-```
-
-Reply to one of its messages to carry on the same task. `/repos`, `/status`,
-`/cancel` and `/help` do what they say.
+**GitHub token:** a fine-grained token with **Contents: Read and write** and
+**Pull requests: Read and write**, limited to the repositories you list.
 
 ### Settings
 
 | Variable | What it does | Default |
 | --- | --- | --- |
-| `TELEGRAM_BOT_TOKEN` | The bot you message | required |
-| `TELEGRAM_OWNER_ID` | The only user ox answers | required |
-| `GITHUB_TOKEN` | Clone, push, open pull requests | required |
-| `OX_REPOS` | Repositories it may work in | required |
-| `OX_DEFAULT_REPO` | Used when a task names none | the only repo, if there is one |
-| `OX_BUDGET` | Dollars one task may spend | `2` |
-| `OX_WEB` | Let the agent read the web | `false` |
-| `OX_STATE` | Where chat threads are remembered | `ox-state.json` |
+| `TELEGRAM_BOT_TOKEN` | the bot you message | required |
+| `TELEGRAM_OWNER_ID` | the only user ox answers | required |
+| `GITHUB_TOKEN` | read repositories, open pull requests | required |
+| `OX_REPOS` | repositories it may work in | required |
+| `OX_DEFAULT_REPO` | used when a task names none | the only repo, if there is one |
+| `OX_CONCURRENCY` | tasks at once | `2` |
+| `OX_DB` | where everything it knows lives | `ox.db` |
+| `OX_PORT` | dashboard, on localhost only | `4319` |
+| `OX_SWEEP_MINUTES` | how often to check pull requests | `15` |
 
-The GitHub token wants **Contents: Read and write** and **Pull requests: Read
-and write**, limited to the repositories you list. Nothing else.
+## Using it
+
+```
+the cron error says "1 parts" instead of "1 part"
+dply: bump the pnpm version in CI
+```
+
+Put a repository name first when you have more than one.
+
+`/repos` · `/status` — queue, tallies and token spend · `/memory` — what it has
+learned, with each note's record · `/help`
 
 ## What it will and won't do
 
-- It **never commits to your default branch** and never merges. Every change is
-  a branch and a pull request you review.
-- It **stops and asks** when a task is ambiguous, rather than guessing and
-  producing a plausible-looking wrong patch.
-- It **won't run a tool that needs approval**. Nobody is watching mid-task, so
-  those are denied and it tells you instead.
-- It **reads your repository's instructions first** — `CLAUDE.md`, `AGENTS.md`,
-  `CONTRIBUTING.md`, `.claude/skills` — and treats them as binding.
+- **Never commits to your default branch**, never merges. Review is the safety model.
+- **Stops and asks** rather than guessing. `give_up` is a tool, and the prompt
+  argues for using it: a question costs you ten seconds, a wrong pull request
+  costs you a review and a revert.
+- **Reads your repository's own instructions first** — `CLAUDE.md`, `AGENTS.md`,
+  `CONTRIBUTING.md` — and treats them as binding over anything it remembers.
+- **Cannot run your tests.** It says so in every pull request.
+- **Answers one person.** Messages from anyone else are ignored without a reply.
 
-## How it gets better
+## Memory, in more detail
 
-Each repository gets its own memory store that outlives the session. When a task
-finishes, the agent writes down what would save time next time: how to build and
-test the project, where things live, conventions it had to infer, and any
-correction you gave it. The next task starts knowing them.
+Six kinds of note: `command`, `layout`, `convention`, `rule`, `mistake`,
+`playbook`. The model writes them itself through a `remember` tool, so every
+note is attributable to the task that produced it.
 
-Corrections matter most. Say "we use pnpm, not npm" once and it is recorded as a
-rule rather than acted on and forgotten. Where memory and a file in the
-repository disagree, the file wins and the memory is corrected.
+Retrieval ranks by relevance (FTS5 with BM25) and by record. A rule you stated
+outranks a convention ox inferred. Rules and mistakes bypass the text match
+entirely and are always in scope — *"never edit this file by hand"* has to bind
+the task that never thought to mention the file.
 
-Memory is per-install and per-repository. Nothing is shared between users and
-nothing trains a model. Credentials are never written to it.
+A note is **retired, never deleted**: having been wrong is worth remembering,
+and a stale note that an agent still trusts is worse than no note at all.
+
+Memory is per-install and per-repository. Nothing is shared between users,
+nothing trains a model, and credentials are never written to it.
 
 ## Things to know
 
-- **Telegram is not a secure channel.** Task text and pull request links pass
-  through it. Don't paste secrets at your bot.
-- **Managed Agents is in beta.** It bills session runtime on top of tokens, and
-  keeps session history — including your code — until you delete it. It isn't
-  available under Zero Data Retention or a HIPAA BAA. `OX_BUDGET` caps what
-  one task may spend; it does not cap what a month may spend.
-- **One person per install.** Messages from anyone else are ignored without a
-  reply.
-- **It can push to the repositories you list.** That is the entire risk surface.
-  List only what you mean to.
+- **Telegram is not a secure channel.** Don't paste secrets at your bot.
+- **The dashboard binds to 127.0.0.1** and has no authentication, because
+  anyone on your loopback already has your laptop.
+- **It can open pull requests on the repositories you list.** List only what you
+  mean to.
 
 ## Development
 
 ```sh
-pnpm check     # types
-pnpm test      # the pure logic: config, message parsing, reply splitting
-pnpm dev       # run the bridge against your .env, reloading on change
+pnpm check   # types
+pnpm test    # memory ranking, the learning loop, config, queue, parsing
+pnpm dev     # run against your .env, reloading on change
 ```
 
-The agent's prompt is [`src/prompt.ts`](src/prompt.ts). It is the product;
-everything else is plumbing. Improving it is a pull request.
+[ARCHITECTURE.md](ARCHITECTURE.md) has the design and what was deliberately left
+out. The agent's prompt is [src/prompt.ts](src/prompt.ts) — that is the product;
+everything else is plumbing.
 
 ## Licence
 
