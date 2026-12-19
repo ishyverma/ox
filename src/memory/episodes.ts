@@ -58,6 +58,20 @@ const toEpisode = (row: Row): Episode => ({
   ...(row.verdict === null || row.verdict === undefined ? {} : { verdict: row.verdict }),
 });
 
+export interface Week {
+  /** Monday of the week, YYYY-MM-DD. */
+  week: string;
+  clean: number;
+  edited: number;
+  rejected: number;
+  tasks: number;
+  cost: number;
+  /** Merged of graded, or null with nothing graded yet. */
+  mergeRate?: number | null;
+  /** Merged untouched, of graded: the stricter measure of being right. */
+  cleanRate?: number | null;
+}
+
 export class Episodes {
   constructor(private readonly db: Db) {}
 
@@ -167,6 +181,30 @@ export class Episodes {
   spentSince(iso: string): number {
     const row = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM episodes WHERE started_at >= ?").get(iso) as { spent: number };
     return row.spent;
+  }
+
+  /**
+   * Graded work per week: the learning curve. If the memory layer is doing its
+   * job, the clean-merge share rises and the closed share falls. If it doesn't,
+   * this is where that shows — which is the point of drawing it.
+   */
+  curve(repo?: string, weeks = 12): Week[] {
+    // Back six days, then forward to Monday: a Monday stays put. The obvious
+    // 'weekday 1', '-7 days' sends every Monday into the week before.
+    const sql = `SELECT date(e.started_at, '-6 days', 'weekday 1')                         AS week,
+                        SUM(CASE WHEN o.verdict = 'merged_clean' THEN 1 ELSE 0 END)        AS clean,
+                        SUM(CASE WHEN o.verdict = 'merged_edited' THEN 1 ELSE 0 END)       AS edited,
+                        SUM(CASE WHEN o.verdict IN ('closed','reverted') THEN 1 ELSE 0 END) AS rejected,
+                        COUNT(*)                                                            AS tasks,
+                        COALESCE(SUM(e.cost_usd), 0)                                        AS cost
+                   FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id
+                  ${repo ? "WHERE e.repo = ?" : ""}
+                  GROUP BY week ORDER BY week DESC LIMIT ?`;
+    const rows = (repo ? this.db.prepare(sql).all(repo, weeks) : this.db.prepare(sql).all(weeks)) as unknown as Week[];
+    return rows.reverse().map((row) => {
+      const graded = row.clean + row.edited + row.rejected;
+      return { ...row, mergeRate: graded === 0 ? null : (row.clean + row.edited) / graded, cleanRate: graded === 0 ? null : row.clean / graded };
+    });
   }
 
   /** The numbers the dashboard leads with. */

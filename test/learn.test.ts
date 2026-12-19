@@ -181,3 +181,31 @@ test("the correction is only what came after ox's own commit", async () => {
   expect(diff).not.toContain("SHOULD-NOT-APPEAR");
   expect(calls.some((path) => path.endsWith("/commits/ox111"))).toBe(false);
 });
+
+test("draws the learning curve week by week from graded work", () => {
+  const db = openDb(join(mkdtempSync(join(tmpdir(), "ox-curve-")), "ox.db"));
+  const episodes = new Episodes(db);
+  const add = (id: string, startedAt: string, verdict: string | null, cost = 0.1) => {
+    db.prepare("INSERT INTO episodes (id, repo, request, status, cost_usd, started_at) VALUES (?, 'dply', 't', 'shipped', ?, ?)").run(id, cost, startedAt);
+    if (verdict) db.prepare("INSERT INTO outcomes (episode_id, verdict, checked_at) VALUES (?, ?, ?)").run(id, verdict, startedAt);
+  };
+  // Week one: mostly wrong. Week two: mostly right. The curve should say so.
+  add("a1", "2026-12-01T10:00:00Z", "closed");
+  add("a2", "2026-12-02T10:00:00Z", "closed");
+  add("a3", "2026-12-03T10:00:00Z", "merged_edited");
+  add("b1", "2026-12-08T10:00:00Z", "merged_clean");
+  add("b2", "2026-12-09T10:00:00Z", "merged_clean");
+  add("b3", "2026-12-10T10:00:00Z", "merged_edited");
+  add("b4", "2026-12-11T10:00:00Z", null); // not graded yet: counts as a task, not in the rate
+
+  // A Monday belongs to the week it starts, not the one before.
+  add("c1", "2026-12-14T09:00:00Z", "merged_clean");
+
+  const [first, second, third] = episodes.curve();
+  expect(third).toMatchObject({ week: "2026-12-14", clean: 1, tasks: 1 });
+  expect(first).toMatchObject({ week: "2026-11-30", clean: 0, edited: 1, rejected: 2, tasks: 3 });
+  expect(first?.mergeRate).toBeCloseTo(1 / 3);
+  expect(second).toMatchObject({ week: "2026-12-07", clean: 2, edited: 1, rejected: 0, tasks: 4 });
+  expect(second?.mergeRate).toBe(1);
+  expect(second?.cleanRate).toBeCloseTo(2 / 3);
+});
