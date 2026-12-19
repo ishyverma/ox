@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 /**
- * The daemon: Telegram messages in, pull requests out.
+ * The daemon: chat messages in, pull requests out.
  *
- * Ingress does one thing — validate, parse, enqueue — and never waits for a
- * task. The pool runs them; the dashboard watches; the sweeper grades them
- * afterwards. Everything here is bookkeeping.
+ * Ingress does one thing — parse, enqueue — and never waits for a task. The
+ * pool runs them; the dashboard watches; the sweeper grades them afterwards.
+ * Every chat app is a Channel, and nothing here knows which one it is talking
+ * to. Everything here is bookkeeping.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import type { Channel, Message } from "./channels/channel.js";
+import { TelegramChannel } from "./channels/telegram.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
+import { usd } from "./cost.js";
 import { GitHub } from "./github.js";
 import { graduate } from "./graduate.js";
 import { openDb } from "./memory/db.js";
@@ -16,9 +20,8 @@ import { sweep } from "./memory/learn.js";
 import { MemoryStore } from "./memory/store.js";
 import { parseMessage, titleOf } from "./parse.js";
 import { Queue } from "./queue.js";
-import { runTask, type Services } from "./run.js";
+import { runTask, startOfToday, type Services } from "./run.js";
 import { serve } from "./server.js";
-import { Telegram, type Incoming } from "./telegram.js";
 
 const HELP = `Send me a task and I'll open a pull request.
 
@@ -31,32 +34,38 @@ const HELP = `Send me a task and I'll open a pull request.
   /graduate  propose proved notes for the repo's CLAUDE.md
   /help      this`;
 
+/** Every chat app with credentials set. */
+export function channelsFor(config: Config): Channel[] {
+  const channels: Channel[] = [];
+  if (config.telegram) channels.push(new TelegramChannel(config.telegram.token, config.telegram.ownerId));
+  return channels;
+}
+
 async function main(): Promise<void> {
   const config = loadConfig();
-  const client = new Anthropic();
-  const github = new GitHub(config.githubToken);
-  const db = openDb(config.dbPath);
-  const services: Services = { client, github, episodes: new Episodes(db), memories: new MemoryStore(db), config };
-  const orphans = services.episodes.reapOrphans();
-  if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
-  if (!config.telegram) {
+  const channels = channelsFor(config);
+  if (channels.length === 0) {
     throw new ConfigError(
-      "The daemon needs a Telegram bot, and TELEGRAM_BOT_TOKEN isn't set.",
+      "The daemon needs a chat app to listen on, and none is set up.",
       "Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID, or use `ox task` and `ox dashboard` without one.",
     );
   }
-  const owner = config.telegram.ownerId;
-  const telegram = new Telegram(config.telegram.token);
+
+  const db = openDb(config.dbPath);
+  const github = new GitHub(config.githubToken);
+  const services: Services = { client: new Anthropic(), github, episodes: new Episodes(db), memories: new MemoryStore(db), config };
+  const orphans = services.episodes.reapOrphans();
+  if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
+
   const queue = new Queue(config.concurrency, (key, error) => {
     console.error(`task ${key} failed: ${error instanceof Error ? error.message : String(error)}`);
   });
 
-  const name = await telegram.whoAmI();
-  console.log(`ox is listening as @${name}`);
+  for (const channel of channels) console.log(`ox is listening on ${channel.name} as ${await channel.connect()}`);
   console.log(`  repositories: ${Object.keys(config.repos).join(", ")}`);
   console.log(`  concurrency:  ${config.concurrency}`);
+  console.log(`  daily budget: ${usd(config.dailyBudget)}`);
   console.log(`  database:     ${config.dbPath}`);
-
   const stopServer = serve(services, config.port);
   console.log(`  dashboard:    http://localhost:${config.port}`);
 
@@ -81,33 +90,20 @@ async function main(): Promise<void> {
   }, config.sweepMinutes * 60_000);
   sweeper.unref();
 
-  const deps: Deps = { services, telegram, queue, config };
-  while (!stopping.signal.aborted) {
-    let messages: Incoming[];
-    try {
-      messages = await telegram.receive(30, stopping.signal);
-    } catch (error) {
-      if (stopping.signal.aborted) break;
-      console.error(`Telegram: ${error instanceof Error ? error.message : String(error)}`);
-      await pause(5000);
-      continue;
-    }
-    for (const message of messages) {
-      // One owner. Anyone else is ignored without a reply, so the bot gives
-      // nothing away to a stranger who finds it.
-      if (message.fromId !== owner) {
-        console.warn(`ignored a message from ${message.fromId}`);
-        continue;
-      }
-      try {
-        await handle(deps, message);
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error);
-        console.error(`handling failed: ${detail}`);
-        await telegram.send(message.chatId, `That didn't work: ${detail}`, message.messageId);
-      }
-    }
-  }
+  const deps: Deps = { services, queue, config };
+  await Promise.all(
+    channels.map((channel) =>
+      channel.listen(async (message) => {
+        try {
+          await handle(deps, channel, message);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          console.error(`${channel.name}: handling failed: ${detail}`);
+          await channel.send(message.chat, `That didn't work: ${detail}`, message.id).catch(() => {});
+        }
+      }, stopping.signal),
+    ),
+  );
 
   // A task mid-push shouldn't die because you pressed Ctrl-C.
   await queue.settle();
@@ -118,125 +114,103 @@ async function main(): Promise<void> {
 
 interface Deps {
   services: Services;
-  telegram: Telegram;
   queue: Queue;
   config: Config;
 }
 
-async function handle(deps: Deps, message: Incoming): Promise<void> {
-  const { services, telegram, queue, config } = deps;
+async function handle(deps: Deps, channel: Channel, message: Message): Promise<void> {
+  const { services, queue, config } = deps;
+  const reply = (text: string) => channel.send(message.chat, text, message.id);
   const parsed = parseMessage(message.text, Object.keys(config.repos));
 
   if (parsed.kind === "command") {
-    await command(deps, message, parsed.command ?? "", parsed.text);
+    await command(deps, reply, parsed.command ?? "", parsed.text);
     return;
   }
   if (parsed.text.length === 0) {
-    await telegram.send(message.chatId, HELP, message.messageId);
+    await reply(HELP);
     return;
   }
 
   const repo = parsed.repo ?? config.defaultRepo;
   if (!repo) {
-    await telegram.send(
-      message.chatId,
-      `Which repository? Put its name first.\n\n${Object.keys(config.repos).join(", ")}`,
-      message.messageId,
-    );
+    await reply(`Which repository? Put its name first.\n\n${Object.keys(config.repos).join(", ")}`);
     return;
   }
 
-  const key = `${message.chatId}:${message.messageId}`;
   const accepted = queue.add({
-    key,
+    key: `${channel.name}:${message.chat}:${message.id}`,
     run: async () => {
-      await telegram.busy(message.chatId);
-      let anchor = message.messageId;
-      const outcome = await runTask(
-        services,
-        repo,
-        parsed.text,
-        {
-          say: async (text) => {
-            anchor = await telegram.send(message.chatId, text, anchor === message.messageId ? message.messageId : undefined);
-          },
-          note: (line) => console.log(`  [${repo}] ${line}`),
+      await channel.busy(message.chat);
+      let anchor = message.id;
+      const outcome = await runTask(services, repo, parsed.text, {
+        say: async (text) => {
+          anchor = await channel.send(message.chat, text, anchor === message.id ? message.id : undefined);
         },
-      );
-      if (outcome.reply) await telegram.send(message.chatId, outcome.reply, anchor);
+        note: (line) => console.log(`  [${repo}] ${line}`),
+      });
+      if (outcome.reply) await channel.send(message.chat, outcome.reply, anchor);
     },
   });
   if (!accepted) return;
-  console.log(`[${repo}] ${titleOf(parsed.text)}`);
-  if (queue.busy > config.concurrency) {
-    await telegram.send(message.chatId, `Queued — ${config.concurrency} already running.`, message.messageId);
-  }
+  console.log(`[${channel.name} → ${repo}] ${titleOf(parsed.text)}`);
+  if (queue.busy > config.concurrency) await reply(`Queued — ${config.concurrency} already running.`);
 }
 
-async function command(deps: Deps, message: Incoming, name: string, rest: string): Promise<void> {
-  const { services, telegram, queue, config } = deps;
+async function command(deps: Deps, reply: (text: string) => Promise<string>, name: string, rest: string): Promise<void> {
+  const { services, queue, config } = deps;
   switch (name) {
     case "start":
     case "help":
-      await telegram.send(message.chatId, HELP, message.messageId);
+      await reply(HELP);
       return;
     case "repos": {
-      const lines = Object.entries(config.repos).map(
-        ([short, url]) => `${short === config.defaultRepo ? "• " : "  "}${short} — ${url}`,
-      );
-      await telegram.send(message.chatId, `Repositories\n${lines.join("\n")}`, message.messageId);
+      const lines = Object.entries(config.repos).map(([short, url]) => `${short === config.defaultRepo ? "• " : "  "}${short} — ${url}`);
+      await reply(`Repositories\n${lines.join("\n")}`);
       return;
     }
     case "status": {
       const stats = services.episodes.stats();
-      await telegram.send(
-        message.chatId,
+      await reply(
         [
           `${queue.busy} running, ${queue.waiting} waiting`,
           `${stats.total} task(s): ${stats.shipped} shipped, ${stats.merged} merged, ${stats.asked} asked, ${stats.failed} failed`,
-          `${(stats.inputTokens / 1000).toFixed(0)}k in / ${(stats.outputTokens / 1000).toFixed(0)}k out tokens`,
+          `${usd(services.episodes.spentSince(startOfToday()))} spent today of ${usd(config.dailyBudget)}, ${usd(stats.costUsd)} in all`,
           `http://localhost:${config.port}`,
         ].join("\n"),
-        message.messageId,
       );
       return;
     }
     case "memory": {
       const notes = services.memories.list();
       if (notes.length === 0) {
-        await telegram.send(message.chatId, "Nothing learned yet.", message.messageId);
+        await reply("Nothing learned yet.");
         return;
       }
-      const lines = notes
-        .slice(0, 30)
-        .map((note) => `[${note.kind}] ${note.repo}/${note.subject}: ${note.body} (+${note.helped}/-${note.hurt})`);
+      const lines = notes.slice(0, 30).map((note) => `[${note.kind}] ${note.repo}/${note.subject}: ${note.body} (+${note.helped}/-${note.hurt})`);
       const ready = Object.keys(config.repos).filter((repo) => services.memories.graduationCandidates(repo).length > 0);
       const hint = ready.length > 0 ? `\n\nReady to graduate into CLAUDE.md: ${ready.join(", ")}. Send /graduate.` : "";
-      await telegram.send(message.chatId, `${notes.length} note(s)\n\n${lines.join("\n")}${hint}`, message.messageId);
+      await reply(`${notes.length} note(s)\n\n${lines.join("\n")}${hint}`);
       return;
     }
     case "graduate": {
       const repo = rest.trim().toLowerCase() || config.defaultRepo;
       if (!repo) {
-        await telegram.send(message.chatId, `Which repository? /graduate ${Object.keys(config.repos)[0]}`, message.messageId);
+        await reply(`Which repository? /graduate ${Object.keys(config.repos)[0]}`);
         return;
       }
       const result = await graduate(services, repo);
-      await telegram.send(
-        message.chatId,
+      await reply(
         result.pr
           ? `Proposed ${result.notes.length} note(s) for ${repo}'s CLAUDE.md:\n${result.pr.url}\n\nMerge it and I'll drop my own copies. Close it and I'll keep them, and won't ask again.`
           : (result.reason ?? "Nothing to graduate."),
-        message.messageId,
       );
       return;
     }
     default:
-      await telegram.send(message.chatId, `I don't know /${name}.\n\n${HELP}`, message.messageId);
+      await reply(`I don't know /${name}.\n\n${HELP}`);
   }
 }
-
-const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 main().catch((error: unknown) => {
   if (error instanceof ConfigError) {

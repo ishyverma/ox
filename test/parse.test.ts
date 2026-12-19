@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { parseMessage, slugOf, titleOf } from "../src/parse.js";
-import { split } from "../src/telegram.js";
+import { split } from "../src/channels/channel.js";
 
 const repos = ["dply", "ox"];
 
@@ -27,9 +27,9 @@ test("makes a title and a slug from a task", () => {
 });
 
 test("splits long replies on line breaks so code survives the cut", () => {
-  expect(split("short")).toEqual(["short"]);
+  expect(split("short", 4096)).toEqual(["short"]);
   const long = `${"a".repeat(3000)}\n${"b".repeat(3000)}`;
-  const pieces = split(long);
+  const pieces = split(long, 4096);
   expect(pieces.length).toBe(2);
   expect(pieces.every((piece) => piece.length <= 4096)).toBe(true);
   expect(pieces.join("")).toBe(long);

@@ -3,6 +3,7 @@
  * replies. Written against the Bot API directly so the project keeps one
  * dependency, which matters for something that holds a token to your repos.
  */
+import { split as splitText } from "./channels/channel.js";
 
 export interface Incoming {
   updateId: number;
@@ -21,7 +22,7 @@ interface ApiResult<T> {
 }
 
 /** Telegram refuses anything longer, so long output is sent in pieces. */
-const MAX_TEXT = 4096;
+export const MAX_TEXT = 4096;
 
 export class TelegramError extends Error {}
 
@@ -85,7 +86,7 @@ export class Telegram {
   /** Sends text, split if Telegram would refuse its length. Returns the last message's id. */
   async send(chatId: number, text: string, replyTo?: number): Promise<number> {
     let last = 0;
-    for (const piece of split(text)) {
+    for (const piece of splitText(text, MAX_TEXT)) {
       const sent = await this.call<{ message_id: number }>("sendMessage", {
         chat_id: chatId,
         text: piece,
@@ -118,18 +119,3 @@ interface RawUpdate {
   };
 }
 
-/** Splits on line breaks where it can, so code and lists survive the cut. */
-export function split(text: string, limit = MAX_TEXT): string[] {
-  if (text.length <= limit) return [text];
-  const pieces: string[] = [];
-  let rest = text;
-  while (rest.length > limit) {
-    const window = rest.slice(0, limit);
-    const breakAt = window.lastIndexOf("\n");
-    const cut = breakAt > limit * 0.5 ? breakAt + 1 : limit;
-    pieces.push(rest.slice(0, cut));
-    rest = rest.slice(cut);
-  }
-  if (rest.length > 0) pieces.push(rest);
-  return pieces;
-}
