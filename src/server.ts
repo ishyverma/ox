@@ -7,6 +7,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { live } from "./live.js";
 import { PAGE } from "./ui.js";
 import { startOfToday, type Services } from "./run.js";
 
@@ -52,6 +53,24 @@ async function route(services: Services, request: IncomingMessage, response: Ser
       learned: services.memories.list(undefined, true).filter((note) => note.sourceId === id),
       correction: services.episodes.correctionOf(id) ?? null,
     });
+    return;
+  }
+
+  // A whole conversation: each message and what ox did with it, oldest first.
+  if (url.pathname === "/api/conversation") {
+    const id = url.searchParams.get("id") ?? "";
+    const turns = services.episodes.conversation(id);
+    send(response, 200, {
+      channel: turns[0] ? (services.episodes.channelOf(turns[0].id) ?? null) : null,
+      turns: turns.map((episode) => ({ episode, trace: live.get(episode.id) ?? services.episodes.trace(episode.id) ?? null })),
+    });
+    return;
+  }
+
+  // What a task is thinking, saying and doing: live while it runs, saved after.
+  if (url.pathname === "/api/trace") {
+    const id = url.searchParams.get("id") ?? "";
+    send(response, 200, live.get(id) ?? services.episodes.trace(id) ?? null);
     return;
   }
 

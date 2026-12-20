@@ -72,8 +72,8 @@ export function seed(db: Db, today = new Date()): void {
   const firstWeek = monday(today);
   firstWeek.setDate(firstWeek.getDate() - 7 * (WEEKS.length - 1));
   const insert = db.prepare(
-    `INSERT INTO episodes (id, repo, request, status, pr_number, pr_url, summary, cost_usd, input_tokens, output_tokens, started_at, ended_at)
-     VALUES (?, 'dply', ?, 'shipped', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO episodes (id, repo, request, status, pr_number, pr_url, summary, cost_usd, input_tokens, output_tokens, started_at, ended_at, conversation_id)
+     VALUES (?, 'dply', ?, 'shipped', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const grade = db.prepare("INSERT INTO outcomes (episode_id, verdict, human_diff, checked_at) VALUES (?, ?, ?, ?)");
 
@@ -91,7 +91,7 @@ export function seed(db: Db, today = new Date()): void {
       const cost = 0.18 + (n % 5) * 0.04;
       // Tokens in proportion to the cost, and a few minutes of work: invented, but the right shape.
       const ended = new Date(at.getTime() + (3 + (n % 6)) * 60_000);
-      insert.run(id, request, number, `https://github.com/ishyverma/dply/pull/${number}`, summary, cost, Math.round(cost * 160_000), Math.round(cost * 9_000), at.toISOString(), ended.toISOString());
+      insert.run(id, request, number, `https://github.com/ishyverma/dply/pull/${number}`, summary, cost, Math.round(cost * 160_000), Math.round(cost * 9_000), at.toISOString(), ended.toISOString(), id);
       // Which notes it started with: the always-on ones and a rotating few.
       memories.noteRecall(id, [notes[0]!, notes[1]!, notes[2 + (n % 4)]!].map((note) => ({ id: note })));
       episodes.link(CHANNELS[n % CHANNELS.length]!, "demo", `m${n}`, id);
@@ -114,11 +114,58 @@ export function seed(db: Db, today = new Date()): void {
   });
   memories.noteRecall(live.id, [notes[0]!, notes[3]!, notes[4]!].map((note) => ({ id: note })));
   episodes.link("telegram", "demo", "live", live.id);
+  episodes.setTrace(live.id, trace(today, 252_000, [
+    ["think", "The report says working Go apps fail the domain check. The check must be looking for something only one framework produces."],
+    ["step", "Searching the code"],
+    ["step", "Reading domain.ts"],
+    ["say", "The domain check fetches /BUILD_ID, which only Next.js writes, so every other app looks broken."],
+    ["step", "Running the tests"],
+    ["think", "Probing / is enough: any server that answers there is up. Keep the timeout as it is."],
+    ["step", "Changing domain.ts"],
+    ["step", "Running the tests"],
+    ["say", "Probe / instead of /BUILD_ID, which only Next.js writes. The tests pass."],
+  ]));
+
+  // The same conversation carries on: "also add a test" pushes to the same pull request.
+  const more = episodes.start("dply", "also add a test so this can't come back", "task", live.conversationId);
+  episodes.finish(more.id, {
+    status: "shipped",
+    prNumber: 140,
+    prUrl: "https://github.com/ishyverma/dply/pull/140",
+    summary: "Added a test that runs the check against a plain Go server. It failed before the fix and passes now; pushed it to the same pull request.",
+    inputTokens: 21_400,
+    outputTokens: 1_900,
+  });
+  memories.noteRecall(more.id, [notes[0]!].map((note) => ({ id: note })));
+  episodes.link("telegram", "demo", "live-2", more.id);
+  episodes.setTrace(more.id, trace(today, 118_000, [
+    ["step", "Reading domain.test.ts"],
+    ["think", "A test with a stub server that answers / but has no /BUILD_ID reproduces the original report."],
+    ["step", "Writing go-server.test.ts"],
+    ["step", "Running the tests"],
+    ["say", "Added a test that runs the check against a plain Go server."],
+  ]));
 
   // One task still under way, so the dashboard shows what "working" looks like.
   const working = episodes.start("dply", "add a test for the singular case of the cron error");
   memories.noteRecall(working.id, [notes[0]!, notes[1]!].map((note) => ({ id: note })));
   episodes.link("slack", "demo", "working", working.id);
+  episodes.setTrace(working.id, trace(today, 0, [
+    ["think", "The singular case is the one the bug was about, so the test should name it: one part, not one parts."],
+    ["step", "Reading cron.test.ts"],
+    ["step", "Running the tests"],
+    ["say", "The suite passes before the change, so there is no test for one part yet. Adding one next to the plural case."],
+    ["step", "Changing cron.test.ts"],
+  ]));
+}
+
+/** An invented trace: what a task thought, said and did, spread over `ms`. */
+function trace(at: Date, ms: number, items: [string, string][]) {
+  return {
+    startedAt: at.toISOString(),
+    ...(ms ? { endedAt: new Date(at.getTime() + ms).toISOString() } : {}),
+    items: items.map(([kind, text], i) => ({ kind, text, at: Math.round(((i + 1) / items.length) * (ms || 60_000)) })),
+  };
 }
 
 /** A fresh demo database. Only ever removes the demo file, never the real one. */

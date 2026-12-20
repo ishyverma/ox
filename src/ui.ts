@@ -49,7 +49,7 @@ export const PAGE = `<!doctype html>
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 14.5px/1.45 var(--sans); -webkit-font-smoothing: antialiased; display: grid; grid-template-rows: 64px minmax(0, 1fr); }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased; display: grid; grid-template-rows: 56px minmax(0, 1fr); }
 button, input { font: inherit; color: inherit; }
 a { color: inherit; }
 svg { display: block; }
@@ -66,7 +66,7 @@ svg { display: block; }
 .figs { display: flex; gap: 26px; margin-left: auto; align-items: center; }
 .fig { display: grid; gap: 2px; }
 .fig span { font: 400 11.5px/1 var(--mono); color: var(--faint); }
-.fig b { font: 650 20px/1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fig b { font: 650 17px/1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .spend { width: 150px; }
 .spend i { display: block; height: 6px; border-radius: 3px; background: var(--soft); margin-top: 6px; overflow: hidden; }
 .spend i em { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s var(--ease-out); }
@@ -80,21 +80,21 @@ svg { display: block; }
 .top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 54px; flex: none; }
 .grow { flex: 1; }
 .scroll { overflow-y: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
-.sec { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; font-weight: 650; font-size: 15px; }
-.sec small { font-weight: 500; color: var(--mute); font-size: 13px; }
+.sec { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 6px; font-weight: 600; font-size: 12px; color: var(--mute); }
+.sec small { font-weight: 500; color: var(--faint); font-size: 12px; }
 .find { display: flex; align-items: center; gap: 8px; flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--paper); }
 .find svg { width: 16px; height: 16px; color: var(--faint); flex: none; }
 .find input { border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; }
 
-.herd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 10px 4px; }
-.herd button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px 7px; border-radius: 12px; font-size: 13px; color: var(--mute); transition: background-color .15s ease-out; }
+.herd { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 4px; }
+.herd button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; color: var(--mute); transition: background-color .15s ease-out; }
 .herd svg { transition: transform .2s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) { .herd button:hover { background: #161619; } .herd button:hover svg { transform: translateY(-2px); } }
 .herd button:active { transform: scale(.97); }
 .herd button { transition: background-color .15s ease-out, transform .16s var(--ease-out); }
-.herd button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 650; }
-.herd svg { width: 52px; height: 52px; margin: 0 auto 4px; border-radius: 12px; background: var(--tile, #19191c); padding: 4px; }
-.herd small { display: block; font-size: 11.5px; color: var(--mute); font-weight: 500; }
+.herd button[aria-pressed="true"] { background: var(--soft); color: var(--ink); border-color: #3a3a3f; }
+.herd svg { width: 20px; height: 20px; border-radius: 999px; background: var(--tile, #19191c); padding: 1px; }
+.herd small { font-size: 11.5px; color: var(--faint); font-weight: 500; }
 
 .filters { display: flex; gap: 6px; padding: 0 14px 8px; flex-wrap: wrap; }
 .filters button { all: unset; cursor: pointer; padding: 3px 9px; border-radius: 7px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 550; color: var(--mute); }
@@ -107,12 +107,13 @@ svg { display: block; }
 .sel.instant { transition: none; }
 .task.enter { animation: rise .3s var(--ease-out) both; }
 .task { position: relative; z-index: 1; }
-.task { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; padding: 10px 16px; border-top: 1px solid var(--line); transition: background-color .12s ease-out; }
+.task { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; width: 100%; padding: 9px 16px; border-top: 1px solid var(--line); transition: background-color .12s ease-out; }
 @media (hover: hover) and (pointer: fine) { .task:hover { background: rgba(255,255,255,.025); } }
 .task { position: relative; z-index: 1; }
-.task b { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task b { font-weight: 550; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task .count { color: var(--faint); }
 .task i { font-style: normal; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.task .meta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--mute); }
+.task .meta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--mute); }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 6px; background: var(--soft); font-size: 12px; font-weight: 600; color: var(--mute); white-space: nowrap; }
 .v { font-weight: 650; font-size: 12.5px; white-space: nowrap; }
 .v.good { color: var(--green); } .v.warn { color: var(--amber); } .v.bad { color: var(--red); } .v.wait { color: var(--blue); } .v.quiet { color: var(--faint); }
@@ -127,24 +128,47 @@ svg { display: block; }
 .ghost { transition: background-color .15s ease, transform .16s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) { .ghost:hover { background: var(--soft); } }
 .ghost:active, .primary:active:not([aria-disabled="true"]), .pills button:active { transform: scale(.97); }
-.thread { padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
-.msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thread { padding: 16px 16px 28px; display: flex; flex-direction: column; gap: 22px; }
+.turn { display: flex; flex-direction: column; gap: 8px; border-radius: 14px; transition: background-color .2s ease; }
+.turn.picked { box-shadow: -10px 0 0 -8px #3a3a3f; }
+.msg { max-width: 82%; padding: 8px 12px; border-radius: 14px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.5; }
+.msg.me { cursor: pointer; }
 .msg.me { align-self: flex-end; background: var(--ink); color: var(--paper); border-bottom-right-radius: 5px; }
 .msg.err { background: #2a1714; color: #f0b3a8; }
 .who { display: flex; gap: 10px; align-items: flex-end; }
-.who > svg { width: 30px; height: 30px; flex: none; border-radius: 8px; background: #222225; padding: 2px; }
+.who > svg { width: 26px; height: 26px; flex: none; border-radius: 8px; }
 .who .msg { border-bottom-left-radius: 5px; }
 .when { align-self: center; font: 400 12px/1 var(--mono); color: var(--faint); padding: 4px 0; }
 .steps { display: grid; gap: 6px; padding-left: 40px; font-size: 13.5px; color: var(--mute); }
 .steps b { color: var(--ink); font-weight: 600; }
-.prchip { align-self: flex-start; margin-left: 40px; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 650; text-decoration: none; }
+.prchip { align-self: flex-start; margin-left: 36px; font-size: 13px; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 650; text-decoration: none; }
 .prchip { transition: background-color .15s ease, transform .16s var(--ease-out); }
 .prchip .go { display: inline-block; transition: transform .2s var(--ease-out); }
 @media (hover: hover) and (pointer: fine) { .prchip:hover { background: #242428; } .prchip:hover .go { transform: translateX(3px); } }
 .prchip:active { transform: scale(.98); }
 .prchip svg { width: 16px; height: 16px; }
 .diff { margin: 0 0 0 40px; border: 1px solid #333337; border-radius: 10px; background: var(--paper); padding: 12px 14px; font: 400 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; color: #c9c7c2; }
-.grade { margin-left: 40px; align-self: flex-start; border: 2px solid currentColor; border-radius: 8px; padding: 6px 10px; font: 600 13px/1.3 var(--mono); }
+.grade { margin-left: 36px; align-self: flex-start; font: 500 12px/1.3 var(--mono); opacity: .85; }
+.grade::before { content: "● "; }
+/* What ox thought and did: live while it works, folded away after */
+.proc { margin-left: 36px; align-self: stretch; max-width: calc(100% - 36px); }
+.proc-head, .proc summary { display: flex; align-items: center; gap: 7px; font: 500 12.5px/1.4 var(--mono); color: var(--mute); }
+.proc summary { cursor: pointer; list-style: none; width: fit-content; padding: 2px 0; border-radius: 6px; transition: color .15s ease; }
+.proc summary::-webkit-details-marker { display: none; }
+@media (hover: hover) and (pointer: fine) { .proc summary:hover { color: var(--ink); } }
+.spark { color: var(--ink); display: inline-block; }
+.proc.live .spark { animation: spin 2.4s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.elapsed { color: var(--faint); }
+.chev { display: inline-block; transition: transform .2s var(--ease-out); color: var(--faint); }
+.proc[open] .chev { transform: rotate(90deg); }
+.tl { margin-top: 6px; padding: 2px 0 2px 12px; border-left: 1px solid #2c2c30; display: grid; gap: 6px; max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
+.proc[open] .tl { animation: rise .24s var(--ease-out) both; }
+.tl p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tl .think { color: #8a8780; font-style: italic; font-size: 12.5px; line-height: 1.55; }
+.tl .step { font: 400 12px/1.4 var(--mono); color: var(--mute); }
+.tl .step::before { content: "↳ "; color: var(--faint); }
+.tl .talk { font-size: 13px; color: #d6d4cf; line-height: 1.5; }
 .say { margin: 0 14px 10px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: var(--faint); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; }
 .say .send { width: 30px; height: 30px; border-radius: 9px; background: #2a2a2e; display: grid; place-items: center; flex: none; }
 .say .send svg { width: 15px; height: 15px; color: var(--mute); }
@@ -174,16 +198,16 @@ svg { display: block; }
 .primary { transition: transform .16s var(--ease-out), background-color .15s ease; }
 .primary { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--paper); font-weight: 650; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
 .primary[aria-disabled="true"] { background: #2a2a2e; color: var(--faint); cursor: default; }
-.detail { padding: 20px 22px 28px; }
-.detail h2 { font: 680 23px/1.25 var(--sans); letter-spacing: -.01em; margin: 0 0 6px; overflow-wrap: anywhere; }
+.detail { padding: 16px 18px 24px; }
+.detail h2 { font: 650 17px/1.3 var(--sans); letter-spacing: -.01em; margin: 0 0 6px; overflow-wrap: anywhere; }
 .by { display: flex; gap: 8px; align-items: center; color: var(--mute); font-size: 13.5px; margin-bottom: 18px; }
 .by svg { width: 20px; height: 20px; }
-.facts { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px 12px; font-size: 14px; margin: 0; }
+.facts { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 7px 12px; font-size: 13px; margin: 0; }
 .facts dt { color: var(--mute); }
 .facts dd { margin: 0; font-weight: 560; overflow-wrap: anywhere; }
 .facts a { color: var(--blue); text-decoration: none; }
 .detail p.sum { margin: 18px 0 4px; color: #c9c7c2; white-space: pre-wrap; }
-.h3 { font-weight: 650; font-size: 15px; margin: 24px 0 10px; display: flex; justify-content: space-between; }
+.h3 { font-weight: 600; font-size: 12px; color: var(--mute); margin: 22px 0 8px; display: flex; justify-content: space-between; }
 .h3 small { color: var(--mute); font-weight: 500; font-size: 13px; }
 .empty { color: var(--faint); font-size: 13.5px; padding: 6px 0; }
 
@@ -197,7 +221,7 @@ svg { display: block; }
 .note .k { font: 500 11.5px/1 var(--mono); color: var(--mute); }
 .note .s { font-weight: 650; }
 .note .rec { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; }
-.note .b { margin-top: 3px; color: #bdbbb6; font-size: 13.5px; overflow-wrap: anywhere; }
+.note .b { margin-top: 3px; color: #bdbbb6; font-size: 13px; overflow-wrap: anywhere; }
 .note .foot { display: flex; gap: 10px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--faint); }
 .note.retired .s { text-decoration: line-through; color: var(--faint); }
 .note.retired .b { color: var(--faint); }
@@ -217,7 +241,7 @@ svg { display: block; }
 .tile:nth-child(2n) { border-right: 0; }
 .tile:nth-last-child(-n+2) { border-bottom: 0; }
 .tile span { font-size: 12.5px; color: var(--mute); }
-.tile b { display: block; font-size: 44px; margin: 6px 0 4px; }
+.tile b { display: block; font-size: 34px; margin: 6px 0 4px; }
 .tile small { font-size: 12.5px; color: var(--faint); }
 .chart svg { width: 100%; height: auto; overflow: visible; }
 .chart rect.grow { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .55s var(--ease-out) both; }
@@ -243,7 +267,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
   .figs { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .in, .pane, .task.enter, .detail.enter, .chart rect.grow, .fill .meter i, .facts.in > *, .dot-live { animation: none !important; }
+  .proc.live .spark, .proc[open] .tl, .in, .pane, .task.enter, .detail.enter, .chart rect.grow, .fill .meter i, .facts.in > *, .dot-live { animation: none !important; }
   .shimmer { animation: none; background: none; color: var(--ink) !important; }
   * { transition: none !important; }
 }
@@ -309,7 +333,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
     <div class="scroll">
       <div class="sec">Repositories <small id="repo-count"></small></div>
       <div class="herd" id="herd"></div>
-      <div class="sec">Tasks <small id="task-count"></small></div>
+      <div class="sec">Conversations <small id="task-count"></small></div>
       <div class="filters" id="filters">
         <button type="button" data-f="" aria-pressed="true">All</button>
         <button type="button" data-f="wait" aria-pressed="false">Open</button>
@@ -400,7 +424,7 @@ function placePill(instant) {
   pill.style.transform = "translateX(" + on.offsetLeft + "px)";
   pill.style.width = on.offsetWidth + "px";
 }
-var state = { repo: "", filter: "", q: "", episodes: [], selected: null, overview: null, all: false, detail: null, tab: "task" };
+var state = { repo: "", filter: "", q: "", episodes: [], selected: null, turn: null, convo: null, live: false, overview: null, all: false, detail: null, tab: "task" };
 
 function ago(iso) {
   if (!iso) return "";
@@ -466,36 +490,70 @@ async function loadOverview() {
   var herd = [{ name: "", tasks: o.stats.total, label: "All" }].concat(o.repoStats.map(function (r) { return { name: r.name, tasks: r.tasks, label: r.name }; }));
   $("herd").innerHTML = herd.map(function (r, i) {
     var style = i === 0 ? "--tile:#1d1d20;--hide:#4a4a4f" : tileOf(r.name);
-    return '<button type="button" data-repo="' + esc(r.name) + '" aria-pressed="' + (state.repo === r.name) + '">' + OX(style) + esc(r.label) + "<small>" + r.tasks + " task" + (r.tasks === 1 ? "" : "s") + "</small></button>";
+    return '<button type="button" data-repo="' + esc(r.name) + '" aria-pressed="' + (state.repo === r.name) + '">' + OX(style) + esc(r.label) + "<small>" + r.tasks + "</small></button>";
   }).join("");
 }
 
 async function loadTasks() {
   state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
   drawTasks(true);
-  var keep = state.episodes.some(function (e) { return e.id === state.selected; });
-  if (!keep && state.episodes.length) select(state.episodes[0].id);
+  var list = convos();
+  var keep = list.some(function (c) { return c.id === state.selected; });
+  if (!keep && list.length) select(list[0].id);
   if (!state.episodes.length) drawEmpty();
 }
 
+// The owner's own words for a turn, without the context ox wrapped them in.
+function asked(e) {
+  var r = e.request || "";
+  if (e.kind === "graduation") return "Propose the proved notes for CLAUDE.md";
+  var at = r.indexOf("The owner's reply: ");
+  if (r.indexOf("This continues an earlier task") === 0 && at >= 0) {
+    var rest = r.slice(at + 19), cut = rest.indexOf(NL + NL);
+    return cut > 0 ? rest.slice(0, cut) : rest;
+  }
+  var gh = r.indexOf("The owner's comment: ");
+  if (r.indexOf("On GitHub ") === 0 && gh >= 0) return r.slice(gh + 21);
+  return r;
+}
+function firstLine(text, max) {
+  var line = String(text || "").split(NL)[0];
+  return line.length > max ? line.slice(0, max - 1) + "…" : line;
+}
+// Tasks grouped into conversations, newest conversation first.
+function convos() {
+  var map = {}, order = [];
+  state.episodes.forEach(function (e) {
+    var k = e.conversationId || e.id;
+    if (!map[k]) { map[k] = []; order.push(k); }
+    map[k].push(e);
+  });
+  return order.map(function (k) {
+    var turns = map[k].slice().sort(function (a, b) { return a.startedAt < b.startedAt ? -1 : 1; });
+    return { id: k, turns: turns, first: turns[0], last: turns[turns.length - 1] };
+  }).sort(function (a, b) { return a.last.startedAt < b.last.startedAt ? 1 : -1; });
+}
 function visible() {
   var q = state.q.toLowerCase();
-  return state.episodes.filter(function (e) {
-    if (state.filter && result(e)[1] !== state.filter && !(state.filter === "good" && result(e)[1] === "warn")) return false;
-    return !q || (e.request + " " + (e.summary || "") + " " + e.repo + " " + (e.prNumber || "")).toLowerCase().indexOf(q) >= 0;
+  return convos().filter(function (c) {
+    var r = result(c.last);
+    if (state.filter && r[1] !== state.filter && !(state.filter === "good" && r[1] === "warn")) return false;
+    if (!q) return true;
+    return c.turns.some(function (e) { return (e.request + " " + (e.summary || "") + " " + e.repo + " " + (e.prNumber || "")).toLowerCase().indexOf(q) >= 0; });
   });
 }
 
 function drawTasks(enter) {
   var rows = visible();
-  $("task-count").textContent = rows.length + (rows.length === 1 ? " task" : " tasks");
+  $("task-count").textContent = rows.length + (rows.length === 1 ? " conversation" : " conversations");
   var shown = state.all || state.q ? rows : rows.slice(0, 40);
   $("tasks").innerHTML = shown.length === 0
-    ? '<div class="sec" style="font-weight:400;color:var(--faint)">' + (state.episodes.length ? "Nothing matches." : "No tasks yet. Message ox in your chat app.") + "</div>"
-    : shown.map(function (e) {
-        var r = result(e);
-        return '<button type="button" role="listitem" class="task" data-id="' + esc(e.id) + '" aria-current="' + (e.id === state.selected) + '"><b>' + esc(title(e)) + "</b><i>" + ago(e.startedAt) + '</i><span class="meta"><span class="chip">' + esc(e.repo) + "</span>" +
-          (e.prNumber ? "#" + e.prNumber + " " : "") + '<span class="' + vClass(r) + '">' + r[0] + "</span>" + (e.kind === "graduation" ? '<span class="chip">CLAUDE.md</span>' : "") + "</span></button>";
+    ? '<div class="sec" style="font-weight:400;color:var(--faint)">' + (state.episodes.length ? "Nothing matches." : "Nothing yet. Message ox in your chat app.") + "</div>"
+    : shown.map(function (c) {
+        var r = result(c.last), n = c.turns.length;
+        return '<button type="button" role="listitem" class="task" data-id="' + esc(c.id) + '" aria-current="' + (c.id === state.selected) + '"><b>' + esc(firstLine(asked(c.first), 80)) + "</b><i>" + ago(c.last.startedAt) + '</i><span class="meta"><span class="chip">' + esc(c.first.repo) + "</span>" +
+          (n > 1 ? '<span class="count">' + n + " messages</span>" : "") +
+          (c.last.prNumber ? "#" + c.last.prNumber + " " : "") + '<span class="' + vClass(r) + '">' + r[0] + "</span></span></button>";
       }).join("") + (shown.length < rows.length ? '<button type="button" class="more" id="more">Show all ' + rows.length + "</button>" : "");
   if (enter) stagger(document.querySelectorAll("#tasks .task"), "enter", 28, 360);
   placeSel(true);
@@ -506,55 +564,158 @@ function drawEmpty() {
   $("p-task").innerHTML = '<p class="empty">Pick a task on the left to see its record.</p>';
 }
 
+var SPARK = "✻";
+var DOING = ["Cooking", "Brewing", "Simmering", "Pondering", "Tinkering", "Noodling", "Whisking", "Puzzling"];
+var DONE = ["Cooked", "Brewed", "Simmered", "Baked", "Noodled", "Whisked", "Stewed", "Churned"];
+function hash(text) { var h = 0; for (var i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0; return Math.abs(h); }
+function span(ms) {
+  var sec = Math.max(1, Math.round(ms / 1000));
+  if (sec < 60) return sec + "s";
+  var m = Math.floor(sec / 60);
+  return m < 60 ? m + "m " + (sec % 60) + "s" : Math.floor(m / 60) + "h " + (m % 60) + "m";
+}
+// What ox said, without the block it ends with for ox itself.
+function clean(text) {
+  var at = String(text || "").indexOf("<ox>");
+  return (at >= 0 ? text.slice(0, at) : String(text || "")).trim();
+}
+function timeline(items, done) {
+  var list = (items || []).slice();
+  // When done, the last thing it said is the reply below, so it isn't repeated here.
+  if (done) { for (var i = list.length - 1; i >= 0; i--) if (list[i].kind === "say") { list.splice(i, 1); break; } }
+  return list.map(function (it) {
+    if (it.kind === "think") return '<p class="think">' + esc(it.text.trim()) + "</p>";
+    if (it.kind === "step") return '<p class="step">' + esc(it.text) + "</p>";
+    var said = clean(it.text);
+    return said ? '<p class="talk">' + esc(said) + "</p>" : "";
+  }).join("") || '<p class="step">Getting started…</p>';
+}
+function process(e, trace) {
+  var items = trace && trace.items;
+  if (e.status === "running") {
+    return '<div class="proc live" data-proc><div class="proc-head"><span class="spark">' + SPARK + '</span><span class="verb shimmer" data-verb>' + DOING[hash(e.id) % DOING.length] + '…</span><span class="elapsed" data-elapsed data-t0="' + esc(e.startedAt) + '">' + span(Date.now() - Date.parse(e.startedAt)) + '</span></div><div class="tl" data-tl>' + timeline(items, false) + "</div></div>";
+  }
+  if (!items || !items.length) return "";
+  var end = Date.parse((trace && trace.endedAt) || e.endedAt || e.startedAt);
+  return '<details class="proc"><summary><span class="spark">' + SPARK + "</span>" + DONE[hash(e.id) % DONE.length] + " for " + span(end - Date.parse(e.startedAt)) + '<span class="chev" aria-hidden="true">›</span></summary><div class="tl">' + timeline(items, true) + "</div></details>";
+}
+function turnHtml(t) {
+  var e = t.episode, r = result(e), parts = [];
+  parts.push('<div class="msg me" data-pick="' + esc(e.id) + '">' + esc(asked(e)) + "</div>");
+  parts.push(process(e, t.trace));
+  if (e.status !== "running") {
+    var said = e.error ? "That didn't work: " + e.error : clean(e.summary) || "Done.";
+    parts.push('<div class="who"><svg aria-hidden="true"><use href="#logo"/></svg><div class="msg' + (e.error ? " err" : "") + '" data-said>' + esc(said) + "</div></div>");
+    if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ' <span class="go">›</span></a>');
+    var grade = { good: "Merged as is", warn: "Merged after your edits", bad: r[0] === "failed" ? "Failed" : "Closed without merging", wait: "Waiting for you to merge or close it", quiet: r[0] === "asked" ? "Asked instead of guessing" : "No pull request" }[r[1]];
+    parts.push('<div class="grade v ' + r[1] + '">' + esc(grade) + "</div>");
+  }
+  return '<div class="turn" data-turn="' + esc(e.id) + '" data-status="' + e.status + '">' + parts.join("") + "</div>";
+}
+
 // quiet: a background refresh, nothing moves. instant: the keyboard moved, so nothing animates.
 async function select(id, quiet, instant) {
   state.selected = id;
   Array.prototype.forEach.call(document.querySelectorAll(".task"), function (b) { b.setAttribute("aria-current", String(b.getAttribute("data-id") === id)); });
   placeSel(quiet || instant);
+  var c = await get("/api/conversation?id=" + encodeURIComponent(id));
+  if (state.selected !== id || !c.turns || !c.turns.length) return;
+  state.convo = c;
+  drawThread(c, quiet, instant);
+  pickTurn(state.turn && c.turns.some(function (t) { return t.episode.id === state.turn; }) ? state.turn : c.turns[c.turns.length - 1].episode.id, quiet || instant);
+}
+async function pickTurn(id, still) {
+  state.turn = id;
+  Array.prototype.forEach.call(document.querySelectorAll(".turn"), function (el) { el.classList.toggle("picked", el.getAttribute("data-turn") === id && state.convo.turns.length > 1); });
   var d = await get("/api/episode?id=" + encodeURIComponent(id));
-  if (state.selected !== id || d.error) return;
+  if (state.turn !== id || d.error) return;
   state.detail = d;
-  drawThread(d, quiet, instant);
-  drawTask(d, quiet || instant);
+  drawTask(d, still);
 }
 
-function drawThread(d, quiet, instant) {
-  var e = d.episode, r = result(e), parts = [];
-  $("c-repo").textContent = e.repo;
-  $("c-repo").previousElementSibling.setAttribute("style", tileOf(e.repo));
-  $("c-channel").hidden = !d.channel;
-  $("c-channel").textContent = d.channel ? (CHANNELS[d.channel] || d.channel) : "";
-  $("c-pr").hidden = !e.prUrl;
-  if (e.prUrl) $("c-pr").href = e.prUrl;
-  $("c-cost").textContent = money(e.costUsd) + " · " + Math.round((e.inputTokens + e.outputTokens) / 1000) + "K tokens";
-  $("c-say").firstChild.textContent = d.channel ? "Reply in " + (CHANNELS[d.channel] || d.channel) + " to carry on this task" : "Reply to ox's message in your chat app to carry on this task";
-
-  parts.push('<div class="when">' + esc(new Date(e.startedAt).toLocaleString()) + "</div>");
-  parts.push('<div class="msg me">' + esc(e.kind === "graduation" ? "Propose the proved notes for CLAUDE.md" : e.request) + "</div>");
-  var steps = [];
-  if (d.recalled.length) steps.push("Started with " + d.recalled.slice(0, 3).map(function (m) { return "<b>" + esc(m.subject) + "</b>"; }).join(", ") + (d.recalled.length > 3 ? " and " + (d.recalled.length - 3) + " more" : ""));
-  else steps.push("Started with no notes about " + esc(e.repo));
-  d.learned.forEach(function (m) { steps.push("Wrote down <b>" + esc(m.subject) + "</b>"); });
-  parts.push('<div class="steps">' + steps.map(function (s) { return "<span>" + s + "</span>"; }).join("") + "</div>");
-  var said = e.error ? "That didn't work: " + e.error : (e.summary || (e.status === "running" ? "Working on it…" : "Done."));
-  parts.push('<div class="who">' + OX(tileOf(e.repo)) + '<div class="msg' + (e.error ? " err" : "") + '">' + (e.status === "running" ? '<span class="dot-live"></span><span class="shimmer">' + esc(said) + "</span>" : esc(said)) + "</div></div>");
-  if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ": " + esc(title(e)) + ' <span class="go">›</span></a>');
-  if (d.correction) {
-    parts.push('<div class="steps"><span>You changed it before merging. The next task in ' + esc(e.repo) + " is shown this:</span></div>");
-    parts.push('<pre class="diff">' + esc(d.correction) + "</pre>");
-  }
-  var grade = {
-    good: "Merged as is: +1 to the " + d.recalled.length + " note" + (d.recalled.length === 1 ? "" : "s") + " it used",
-    warn: "Merged after your edits: no credit either way",
-    bad: r[0] === "failed" ? "Failed before opening anything" : "Closed: −1 to the " + d.recalled.length + " note" + (d.recalled.length === 1 ? "" : "s") + " it used",
-    wait: e.status === "running" ? "Still running" : "Waiting for you to merge or close it",
-    quiet: r[0] === "asked" ? "Asked a question instead of guessing" : "Stopped without a pull request",
-  }[r[1]];
-  parts.push('<div class="grade v ' + r[1] + '">' + esc(grade) + "</div>");
-  $("thread").innerHTML = parts.join("");
+function drawThread(c, quiet, instant) {
+  var last = c.turns[c.turns.length - 1].episode;
+  $("c-repo").textContent = last.repo;
+  $("c-channel").hidden = !c.channel;
+  $("c-channel").textContent = c.channel ? (CHANNELS[c.channel] || c.channel) : "";
+  var pr = c.turns.slice().reverse().find(function (t) { return t.episode.prUrl; });
+  $("c-pr").hidden = !pr;
+  if (pr) $("c-pr").href = pr.episode.prUrl;
+  var tokens = c.turns.reduce(function (n, t) { return n + t.episode.inputTokens + t.episode.outputTokens; }, 0);
+  $("c-cost").textContent = c.turns.length + (c.turns.length === 1 ? " message" : " messages") + " · " + Math.round(tokens / 1000) + "K tokens";
+  $("c-say").firstChild.textContent = c.channel ? "Keep talking in " + (CHANNELS[c.channel] || c.channel) + " to carry on" : "Keep talking in your chat app to carry on";
+  $("thread").innerHTML = '<div class="when">' + esc(new Date(c.turns[0].episode.startedAt).toLocaleString()) + "</div>" + c.turns.map(turnHtml).join("");
+  state.live = c.turns.some(function (t) { return t.episode.status === "running"; });
+  followTail();
   if (quiet) return;
-  $("c-scroll").scrollTop = 0;
-  if (!instant) stagger($("thread").children, "in", 55, 500);
+  $("c-scroll").scrollTop = $("c-scroll").scrollHeight;
+  if (!instant) stagger($("thread").querySelectorAll(".turn:last-child > *"), "in", 55, 400);
+}
+function followTail() {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tl]"), function (tl) { tl.scrollTop = tl.scrollHeight; });
+}
+// Text that arrives as it is written: the reply of a task that just finished.
+function typeOut(el, text) {
+  if (REDUCE || !el) return;
+  var shown = 0, step = Math.max(2, Math.round(text.length / 90));
+  el.textContent = "";
+  (function tick() {
+    shown = Math.min(text.length, shown + step);
+    el.textContent = text.slice(0, shown);
+    if (shown < text.length) requestAnimationFrame(tick);
+  })();
+}
+
+// While something runs, the thread follows it: thinking and steps stream in, the timer counts.
+async function pulse() {
+  if (!state.live || !state.selected) return;
+  var id = state.selected, c = await get("/api/conversation?id=" + encodeURIComponent(id));
+  if (state.selected !== id || !c.turns) return;
+  var thread = $("thread"), changedShape = false;
+  c.turns.forEach(function (t) {
+    var e = t.episode, el = thread.querySelector('.turn[data-turn="' + e.id + '"]');
+    if (!el) { thread.insertAdjacentHTML("beforeend", turnHtml(t)); var added = thread.lastElementChild; stagger(added.children, "in", 55, 300); changedShape = true; return; }
+    if (e.status === "running") {
+      var tl = el.querySelector("[data-tl]"), v = t.trace ? t.trace.version : 0;
+      if (tl && String(v) !== tl.getAttribute("data-v")) {
+        var near = tl.scrollHeight - tl.scrollTop - tl.clientHeight < 40;
+        tl.innerHTML = timeline(t.trace && t.trace.items, false);
+        tl.setAttribute("data-v", String(v));
+        if (near) tl.scrollTop = tl.scrollHeight;
+      }
+      return;
+    }
+    if (el.getAttribute("data-status") === "running") {
+      // It just finished: swap the live block for the record, and let the reply write itself in.
+      var tmp = document.createElement("div");
+      tmp.innerHTML = turnHtml(t);
+      var fresh = tmp.firstElementChild;
+      el.replaceWith(fresh);
+      stagger(Array.prototype.slice.call(fresh.children, 1), "in", 70, 300);
+      var said = fresh.querySelector("[data-said]");
+      if (said) typeOut(said, said.textContent);
+      changedShape = true;
+    }
+  });
+  state.convo = c;
+  state.live = c.turns.some(function (t) { return t.episode.status === "running"; });
+  if (changedShape) {
+    $("c-scroll").scrollTop = $("c-scroll").scrollHeight;
+    loadOverview(); refreshList();
+    if (!state.live) pickTurn(c.turns[c.turns.length - 1].episode.id, true);
+  }
+}
+async function refreshList() {
+  state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
+  drawTasks();
+}
+function ticks() {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-elapsed]"), function (el) { el.textContent = span(Date.now() - Date.parse(el.getAttribute("data-t0"))); });
+  var verb = Math.floor(Date.now() / 3200);
+  Array.prototype.forEach.call(document.querySelectorAll("[data-verb]"), function (el) {
+    var word = DOING[(verb + el.textContent.length) % DOING.length] + "…";
+    if (el.getAttribute("data-w") !== String(verb)) { el.setAttribute("data-w", String(verb)); el.textContent = word; }
+  });
 }
 
 function drawTask(d, still) {
@@ -563,7 +724,7 @@ function drawTask(d, still) {
   $("d-open").setAttribute("aria-disabled", String(!e.prUrl));
   if (e.prUrl) $("d-open").href = e.prUrl; else $("d-open").removeAttribute("href");
   $("p-task").innerHTML =
-    "<h2>" + esc(title(e)) + "</h2>" +
+    "<h2>" + esc(firstLine(asked(e), 140)) + "</h2>" +
     '<div class="by">' + OX(tileOf(e.repo)) + "ox · " + esc(e.repo) + (e.prNumber ? "#" + e.prNumber : "") + " · " + ago(e.startedAt) + (ago(e.startedAt) === "now" ? "" : " ago") + "</div>" +
     '<dl class="facts">' +
       '<dt>Result</dt><dd><span class="' + vClass(r) + '">' + r[0] + "</span></dd>" +
@@ -685,11 +846,17 @@ $("filters").addEventListener("click", function (ev) {
 });
 $("tasks").addEventListener("click", function (ev) {
   if (ev.target.id === "more") { state.all = true; drawTasks(); return; }
-  var b = ev.target.closest(".task"); if (b) select(b.getAttribute("data-id"));
+  var b = ev.target.closest(".task"); if (b) { state.turn = null; select(b.getAttribute("data-id")); }
 });
 document.addEventListener("click", function (ev) {
   var src = ev.target.closest && ev.target.closest("button.src");
-  if (src) { select(src.getAttribute("data-ep")); show("task"); }
+  if (src) {
+    var ep = src.getAttribute("data-ep"), found = state.episodes.find(function (e) { return e.id === ep; });
+    state.turn = ep; select(found ? found.conversationId : ep); show("task");
+    return;
+  }
+  var pick = ev.target.closest && ev.target.closest("[data-pick]");
+  if (pick) { pickTurn(pick.getAttribute("data-pick")); show("task"); }
 });
 $("q").addEventListener("input", function () { state.q = $("q").value; drawTasks(); });
 var probing;
@@ -699,15 +866,18 @@ document.addEventListener("keydown", function (ev) {
   if (ev.target.tagName === "INPUT" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
   if (ev.key === "/") { ev.preventDefault(); $("q").focus(); return; }
   if (ev.key !== "j" && ev.key !== "k") return;
-  var rows = visible(), i = rows.findIndex(function (e) { return e.id === state.selected; });
+  var rows = visible(), i = rows.findIndex(function (c) { return c.id === state.selected; });
   var next = rows[Math.min(rows.length - 1, Math.max(0, i + (ev.key === "j" ? 1 : -1)))];
   if (next && next.id !== state.selected) {
+    state.turn = null;
     select(next.id, false, true);
     var el = document.querySelector('.task[data-id="' + next.id + '"]');
     if (el) el.scrollIntoView({ block: "nearest" });
   }
 });
 
+setInterval(function () { if (state.live) { ticks(); } }, 1000);
+setInterval(function () { if (state.live && !document.hidden) pulse(); }, 1200);
 (async function start() {
   placePill(true);
   addEventListener("resize", function () { placePill(true); placeSel(true); });
@@ -717,9 +887,8 @@ document.addEventListener("keydown", function (ev) {
   setInterval(async function () {
     await loadOverview();
     var before = state.selected;
-    state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
-    drawTasks();
-    if (before) select(before, true);
+    await refreshList();
+    if (before && !state.live) select(before, true);
     if (state.tab === "curve") drawCurve(true);
   }, 30000);
 })();
