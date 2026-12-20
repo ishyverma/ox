@@ -203,56 +203,80 @@
     })(),
     disc: "M50 8a42 42 0 1 1 0 84a42 42 0 1 1 0-84Z",
     bolt: "M60 4 18 56h26l-10 40 46-58H54Z",
+    pill: "M30 24h40a26 26 0 0 1 0 52H30a26 26 0 0 1 0-52Z",
     lock: "M30 44V32a20 20 0 0 1 40 0v12h4a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8H26a8 8 0 0 1-8-8V52a8 8 0 0 1 8-8Zm12 0h16V32a8 8 0 0 0-16 0Z",
   };
+  // A peel: the sticker is cut along a fold line x - y = c (from its top-right corner),
+  // the part past the fold is mirrored over it and shows its pale back. Lower c peels more.
   function sticker(el) {
     var shape = SHAPES[el.getAttribute("data-shape")] || SHAPES.disc;
     var color = el.getAttribute("data-color") || "#8b6cf6";
     var side = el.getAttribute("data-side") || "#5a3fc0";
     var glyph = el.getAttribute("data-glyph") || "";
+    var box = (el.getAttribute("data-box") || "-8 -8 116 116").split(" ").map(Number);
     var id = "s" + Math.random().toString(36).slice(2, 8);
+    var far = box[0] + box[2] - box[1]; // c at the very corner: nothing peeled
     el.innerHTML =
-      '<svg viewBox="-8 -8 116 116" aria-hidden="true"><defs>' +
+      '<svg viewBox="' + box.join(" ") + '" aria-hidden="true" style="overflow:visible"><defs>' +
       '<pattern id="' + id + 'd" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#fff" opacity=".22"/></pattern>' +
-      '<clipPath id="' + id + 'c"><path d="' + shape + '"/></clipPath></defs>' +
+      '<linearGradient id="' + id + 'b" class="back" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9f9d97"/><stop offset=".3" stop-color="#e9e7e1"/><stop offset=".7" stop-color="#ffffff"/><stop offset="1" stop-color="#d9d7d1"/></linearGradient>' +
+      '<clipPath id="' + id + 'c"><path d="' + shape + '"/></clipPath>' +
+      '<clipPath id="' + id + 'k"><polygon class="keep"/></clipPath>' +
+      '<clipPath id="' + id + 'x"><polygon class="cut"/></clipPath></defs>' +
+      '<g clip-path="url(#' + id + 'k)">' +
       '<g class="cut"><path d="' + shape + '" transform="translate(0 5)"/><path d="' + shape + '"/></g>' +
       '<path d="' + shape + '" transform="translate(0 5)" fill="' + side + '"/>' +
       '<path d="' + shape + '" fill="' + color + '"/>' +
-      '<g clip-path="url(#' + id + 'c)"><rect x="-10" y="-10" width="120" height="120" fill="url(#' + id + 'd)"/>' +
+      '<g clip-path="url(#' + id + 'c)"><rect x="-200" y="-200" width="400" height="400" fill="url(#' + id + 'd)"/>' +
       '<path class="shine" d="M-20 70 70 -20h14L-6 70Z" fill="#fff" opacity=".28"/>' +
       '<path class="shine" d="M-4 90 86 0h6L2 90Z" fill="#fff" opacity=".18"/></g>' +
-      glyph + "</svg>";
+      glyph + '</g>' +
+      '<g class="flap"><g clip-path="url(#' + id + 'x)"><path d="' + shape + '" fill="url(#' + id + 'b)" stroke="#f4f2ec" stroke-width="9" stroke-linejoin="round"/></g></g>' +
+      "</svg>";
+    var back = el.querySelector("linearGradient.back"), keep = el.querySelector("polygon.keep"), cut = el.querySelector("polygon.cut"), flap = el.querySelector(".flap");
+    // The fold starts at the shape's own top-right edge (plus its white border), not the box's corner.
+    var outline = flap.querySelector("path"), len = outline.getTotalLength ? outline.getTotalLength() : 0;
+    if (len) {
+      var edge = -Infinity;
+      for (var u = 0; u <= len; u += len / 160) { var q = outline.getPointAtLength(u); edge = Math.max(edge, q.x - q.y); }
+      far = edge + 6.5;
+    }
+    var setPeel = function (c) {
+      var B = 600;
+      keep.setAttribute("points", [-B, -B - c, B, B - c, B, B + 400, -B, B + 400].join(" "));
+      cut.setAttribute("points", [-B, -B - c, B, B - c, B, -B - 400, -B, -B - 400].join(" "));
+      flap.setAttribute("transform", "matrix(0 1 1 0 " + c + " " + (-c) + ")");
+      flap.style.display = c >= far - 0.5 ? "none" : "";
+      // The back of the flap: dark in the crease, bright on the curl, a little shade at the tip.
+      // The gradient lives in the flap's unreflected space, where the crease is x - y = c.
+      back.setAttribute("x1", c / 2); back.setAttribute("y1", -c / 2);
+      back.setAttribute("x2", far / 2); back.setAttribute("y2", -far / 2);
+    };
+    // A spring toward the goal, so the corner lifts and settles back softly.
+    var cur = far, vel = 0, goal = far, raf = 0;
+    var step = function () {
+      raf = 0;
+      var f = (goal - cur) * 0.16 - vel * 0.32; vel += f; cur += vel;
+      if (Math.abs(goal - cur) < 0.05 && Math.abs(vel) < 0.05) cur = goal;
+      setPeel(cur);
+      if (cur !== goal) raf = requestAnimationFrame(step);
+    };
+    el.peel = function (amount) { // 0 = flat, 1 = peeled far
+      goal = far - amount * box[3] * 0.62;
+      if (still) { cur = goal; setPeel(cur); return; }
+      if (!raf) raf = requestAnimationFrame(step);
+    };
+    setPeel(far);
     var tilt = parseFloat(el.getAttribute("data-tilt") || "0");
     el.style.transform = "rotate(" + tilt + "deg)";
-    // Only the stickers on the ox come off, and they stay on the ox.
-    var board = el.closest(".stickers");
-    if (still || !board) return;
-    el.classList.add("loose");
-    var x = 0, y = 0, sx = 0, sy = 0, dragging = false;
-    var fence = function (nx, ny) {
-      var bw = board.clientWidth, bh = board.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
-      var m = w * 0.12; // the white border may hang over the edge a little
-      return [Math.max(-el.offsetLeft - m, Math.min(bw - el.offsetLeft - w + m, nx)),
-              Math.max(-el.offsetTop - m, Math.min(bh - el.offsetTop - h + m, ny))];
-    };
-    el.addEventListener("pointerdown", function (e) {
-      if (dragging) return;
-      dragging = true; sx = e.clientX - x; sy = e.clientY - y;
-      el.setPointerCapture(e.pointerId); el.classList.add("held");
-    });
-    el.addEventListener("pointermove", function (e) {
-      if (!dragging) return;
-      var p = fence(e.clientX - sx, e.clientY - sy); x = p[0]; y = p[1];
-      el.style.transform = "translate(" + x + "px," + y + "px) rotate(" + (tilt + Math.max(-12, Math.min(12, e.movementX * 1.5))) + "deg) scale(1.06)";
-    });
-    var drop = function () {
-      if (!dragging) return;
-      dragging = false; el.classList.remove("held");
-      tilt = tilt + (Math.random() - 0.5) * 10;
-      el.style.transform = "translate(" + x + "px," + y + "px) rotate(" + tilt.toFixed(1) + "deg)";
-    };
-    el.addEventListener("pointerup", drop);
-    el.addEventListener("pointercancel", drop);
+    if (el.hasAttribute("data-nohover")) return;
+    var over = false, down = false;
+    var sync = function () { el.peel(down ? 0.55 : over ? 0.26 : 0); };
+    el.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") { over = true; sync(); } });
+    el.addEventListener("pointerleave", function () { over = false; down = false; sync(); });
+    el.addEventListener("pointerdown", function () { down = true; sync(); });
+    el.addEventListener("pointerup", function () { down = false; sync(); });
+    el.addEventListener("pointercancel", function () { down = false; sync(); });
   }
   function stickers(list) { list.forEach(sticker); }
 
@@ -339,7 +363,8 @@
     var slide = root.querySelector("[data-bento=slider]");
     if (slide) {
       var track = slide.querySelector(".track"), thumb = slide.querySelector(".thumb"), fill = slide.querySelector(".fill");
-      var num = slide.querySelector("[data-num]"), says = slide.querySelector("[data-says]");
+      var face = slide.querySelector(".sticker"), says = slide.querySelector("[data-says]");
+      var num = { set textContent(v) { var t = face.querySelector("text"); if (t) t.textContent = v; } };
       var MIN = 1, MAX = 20, value = 5;
       var set = function (v) {
         value = Math.max(MIN, Math.min(MAX, Math.round(v)));
@@ -354,11 +379,11 @@
       var fromX = function (x) { var b = track.getBoundingClientRect(); set(MIN + ((x - b.left) / b.width) * (MAX - MIN)); };
       var held = false;
       track.parentNode.addEventListener("pointerdown", function (e) {
-        if (held) return; held = true; thumb.classList.add("held");
+        if (held) return; held = true; thumb.classList.add("held"); if (face.peel) face.peel(0.5);
         track.parentNode.setPointerCapture(e.pointerId); fromX(e.clientX);
       });
       track.parentNode.addEventListener("pointermove", function (e) { if (held) fromX(e.clientX); });
-      var let_go = function () { held = false; thumb.classList.remove("held"); };
+      var let_go = function () { held = false; thumb.classList.remove("held"); if (face.peel) face.peel(0); };
       track.parentNode.addEventListener("pointerup", let_go);
       track.parentNode.addEventListener("pointercancel", let_go);
       thumb.addEventListener("keydown", function (e) {
