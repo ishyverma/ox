@@ -3,13 +3,16 @@
  *
  * Instead of calling the Messages API with ox's own tools, ox hands the task to
  * the official `claude` CLI on this machine, which signs in the way it always
- * does (a Claude subscription included). It works in a local clone, so it can
- * read files fast and run the repository's own checks. ox keeps everything
- * else: what it recalls beforehand, how the pull request is opened (through
- * the same REST calls, with the same trailer), and the notes it writes down.
+ * does (a Claude subscription included). ox keeps everything else: what it
+ * recalls beforehand, how the pull request is opened (the same REST calls,
+ * with the same trailer), and the notes it writes down.
+ *
+ * One conversation, one working copy and one Claude Code session: the next
+ * message in a chat resumes the session in the same folder, so "now open a
+ * pull request" knows what "it" is and finds the edits still there.
  *
  * Claude Code is asked to finish with one <ox>{…}</ox> block saying what
- * happened; ox reads the changed files from the clone and does the rest.
+ * happened; ox reads the changed files from the working copy and does the rest.
  */
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -17,18 +20,20 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { briefing, type Progress, type RunInput, type RunOutput } from "./agent.js";
 import type { Change, GitHub } from "./github.js";
+import { live } from "./live.js";
 import type { MemoryStore } from "./memory/store.js";
+import { describeTool, firstSentence } from "./text.js";
 import { KINDS, runTool, type ToolContext } from "./tools.js";
 
 const exec = promisify(execFile);
 /** Claude Code gets this long before ox gives up on it. */
-const LIMIT_MS = 20 * 60_000;
+const LIMIT_MS = 30 * 60_000;
 
 export interface ClaudeCodeOptions {
   /** "owner/name" on GitHub. */
   slug: string;
   token: string;
-  /** Where clones live, one per repository. */
+  /** Where working copies live: one base clone per repository, one worktree per conversation. */
   workDir: string;
   model?: string;
   /** The `claude` executable. */
@@ -47,21 +52,24 @@ export interface Verdict {
 }
 
 /** What Claude Code is told, on top of its own system prompt. */
-export const INSTRUCTIONS = `You are working for ox, a coding agent the owner messages from a chat app.
-You are in a clone of the repository on the owner's laptop, on a scratch branch.
+export const INSTRUCTIONS = `You are working for ox, a coding agent the owner messages from a chat app (Telegram, WhatsApp, Slack, Discord) or a GitHub comment.
+You are in a working copy of the repository on the owner's laptop. Earlier messages in this conversation may already have changed files here; they are still here.
 
-- Do the task by editing files here. Keep the change as small as the task needs.
-- Run the repository's own checks if they are quick (tests, type checks, lint) and say what passed.
+How to work:
+- Understand before changing. If there is an error, a failing test or a bug report, reproduce it first: run the failing command or test and read the whole error. Find the cause in the code, not just the symptom.
+- Make the smallest change that fixes the cause. Follow the conventions already in the repository.
+- Then run the repository's own checks (tests, type checks, lint) and read the results. If something fails because of your change, fix it.
 - Do not commit, push, create branches or open pull requests yourself: ox does that from the files you leave changed.
-- Never delete files; ox can only add and edit.
-- If the task is ambiguous enough that two sensible people would do different things, change nothing and ask.
-- Never write a credential into a file or a note.
+- Never delete files; ox can only add and edit. Never write a credential into a file or a note.
+- If the owner's message is ambiguous enough that two sensible people would do different things, change nothing and ask. If they clearly want a pull request, open one ("pr").
+
+How to talk: the owner reads your words in a chat app that shows no markdown. Write plain sentences, like a colleague texting: short, specific, no headings, no bold, no bullet symbols, no code fences, no tables. Name files and commands as plain words.
 
 When you are done, end your reply with exactly one block, the last thing you write:
 <ox>{"action": "pr" | "ask" | "answer" | "give_up", ...}</ox>
-For "pr": "title" (short, imperative), "body" (what you changed, what you checked, what you could not verify), "branch" (short kebab-case), "summary" (one or two sentences for the owner), optionally "draft": true.
-For "ask": "question". For "answer" (no change was needed): "summary". For "give_up": "summary" saying why.
-Always add "notes": things worth knowing next time in this repository, each {"kind", "subject", "body"} with kind one of ${KINDS.join(", ")}. A command you ran, where something lives, a convention you inferred, a mistake you made. Not the task itself. [] if nothing.`;
+For "pr": "title" (short, imperative), "body" (markdown is fine here: it goes on GitHub; say what was wrong, what you changed, what you ran and what passed, what you could not verify), "branch" (short kebab-case), "summary" (one to three plain sentences for the owner: what was wrong and what you changed), optionally "draft": true.
+For "ask": "question" (plain, one or two sentences). For "answer" (nothing to change, or a question answered): "summary" (plain). For "give_up": "summary" saying why.
+Always add "notes": facts about this repository worth knowing next time, each {"kind", "subject", "body"} with kind one of ${KINDS.join(", ")}: a command that works, where something lives, a convention, a mistake you made here. Never notes about ox, Claude Code, permissions or this conversation. [] if nothing.`;
 
 /** Pulls the last <ox>{…}</ox> block out of Claude Code's final message. */
 export function verdictOf(text: string): Verdict | undefined {
@@ -76,7 +84,7 @@ export function verdictOf(text: string): Verdict | undefined {
   }
 }
 
-/** Paths Claude Code changed or added in the clone, as `git status` sees them. */
+/** Paths Claude Code changed or added, from `git status --porcelain -z`. */
 export function changedPaths(porcelain: string): { path: string; deleted: boolean }[] {
   const entries = porcelain.split("\0");
   const out: { path: string; deleted: boolean }[] = [];
@@ -110,51 +118,71 @@ function git(dir: string, args: string[], token: string) {
   });
 }
 
-/** A clean checkout of `ref`, reusing the clone from last time. */
-async function checkout(options: ClaudeCodeOptions, ref: string): Promise<string> {
-  const dir = join(options.workDir, options.slug.replace("/", "__"));
-  if (!existsSync(join(dir, ".git"))) {
-    mkdirSync(options.workDir, { recursive: true });
-    await git(options.workDir, ["clone", "--quiet", `https://github.com/${options.slug}.git`, dir], options.token);
+/** Safe as a folder name. */
+const folder = (text: string) => text.replace(/[^a-zA-Z0-9_-]+/g, "_");
+
+/**
+ * The conversation's working copy. The first message makes it, a worktree of
+ * the repository's base clone at `ref`; later messages find it as it was left.
+ */
+async function workingCopy(options: ClaudeCodeOptions, conversation: string, ref: string): Promise<{ dir: string; fresh: boolean }> {
+  const root = join(options.workDir, folder(options.slug));
+  const base = join(root, "_base");
+  const dir = join(root, folder(conversation));
+  if (existsSync(join(dir, ".git"))) return { dir, fresh: false };
+  if (!existsSync(join(base, ".git"))) {
+    mkdirSync(root, { recursive: true });
+    await git(root, ["clone", "--quiet", `https://github.com/${options.slug}.git`, base], options.token);
   }
-  await git(dir, ["fetch", "--quiet", "origin", ref], options.token);
-  await git(dir, ["checkout", "--quiet", "--force", "-B", "ox-work", "FETCH_HEAD"], options.token);
-  // Leave ignored files (installed dependencies, build output) so checks stay fast.
-  await git(dir, ["clean", "--quiet", "-fd"], options.token);
-  return dir;
+  await git(base, ["fetch", "--quiet", "origin", ref], options.token);
+  await git(base, ["worktree", "prune"], options.token);
+  await git(base, ["worktree", "add", "--quiet", "--force", "-B", `ox-${folder(conversation)}`, dir, "FETCH_HEAD"], options.token);
+  return { dir, fresh: true };
 }
 
 interface Run {
   text: string;
-  costUsd: number;
+  sessionId?: string;
   inputTokens: number;
   outputTokens: number;
 }
 
-/** Runs `claude -p` in the clone and follows its stream of events. */
-function claude(dir: string, prompt: string, options: ClaudeCodeOptions, progress: Progress): Promise<Run> {
+/** Runs `claude -p` in the working copy and follows its stream of events. */
+function claude(dir: string, prompt: string, resume: string | undefined, options: ClaudeCodeOptions, episodeId: string, progress: Progress): Promise<Run> {
   const args = [
     "-p",
     prompt,
     "--output-format",
     "stream-json",
     "--verbose",
-    "--no-session-persistence",
+    "--include-partial-messages",
     "--permission-mode",
     "acceptEdits",
-    "--append-system-prompt",
-    INSTRUCTIONS,
+    "--allowedTools",
+    "Bash",
+    "Read",
+    "Edit",
+    "MultiEdit",
+    "Write",
+    "Glob",
+    "Grep",
     "--disallowedTools",
     "Bash(git commit:*)",
     "Bash(git push:*)",
     "Bash(git checkout:*)",
+    "Bash(git switch:*)",
     "Bash(git reset:*)",
-    "Bash(rm:*)",
+    "Bash(git rebase:*)",
+    "Bash(git worktree:*)",
+    "Bash(rm -rf:*)",
     "Bash(gh:*)",
+    "--append-system-prompt",
+    INSTRUCTIONS,
+    ...(resume ? ["--resume", resume] : []),
     ...(options.model ? ["--model", options.model] : []),
   ];
   return new Promise((resolve, reject) => {
-    // The API key, if one is set, would make Claude Code bill it instead of the subscription.
+    // An API key in the environment would make Claude Code bill it instead of the plan.
     const env = { ...process.env };
     delete env.ANTHROPIC_API_KEY;
     const child = spawn(options.bin ?? "claude", args, { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
@@ -163,6 +191,49 @@ function claude(dir: string, prompt: string, options: ClaudeCodeOptions, progres
     let stderr = "";
     let final: Run | undefined;
     let lastText = "";
+    let sessionId: string | undefined;
+
+    const handle = (event: Record<string, unknown>) => {
+      if (typeof event.session_id === "string") sessionId = event.session_id;
+      if (event.type === "stream_event") {
+        const inner = (event.event ?? {}) as Record<string, unknown>;
+        if (inner.type === "content_block_delta") {
+          const delta = (inner.delta ?? {}) as Record<string, unknown>;
+          if (delta.type === "thinking_delta" && typeof delta.thinking === "string") live.stream(episodeId, "think", delta.thinking);
+          if (delta.type === "text_delta" && typeof delta.text === "string") live.stream(episodeId, "say", delta.text);
+        }
+        return;
+      }
+      if (event.type === "assistant") {
+        const content = ((event.message as { content?: unknown[] } | undefined)?.content ?? []) as Record<string, unknown>[];
+        for (const block of content) {
+          if (block.type === "text" && typeof block.text === "string" && block.text.trim()) {
+            lastText = block.text;
+            const said = block.text.replace(/<ox>[\s\S]*$/, "").trim();
+            if (said) progress.thought?.(firstSentence(said));
+          }
+          if (block.type === "tool_use") {
+            const toolInput = (block.input ?? {}) as Record<string, unknown>;
+            const line = describeTool(String(block.name), toolInput, dir);
+            const raw = String(toolInput.command ?? toolInput.file_path ?? toolInput.pattern ?? "").replace(`${dir}/`, "");
+            live.step(episodeId, line ?? `${String(block.name)} ${raw.slice(0, 120)}`.trim());
+            if (line) progress.activity?.(line);
+            progress.note(`${String(block.name).toLowerCase()} ${raw.slice(0, 80)}`.trim());
+          }
+        }
+        return;
+      }
+      if (event.type === "result") {
+        const usage = (event.usage ?? {}) as Record<string, number>;
+        final = {
+          text: typeof event.result === "string" && event.result.trim() ? event.result : lastText,
+          ...(sessionId ? { sessionId } : {}),
+          inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
+          outputTokens: usage.output_tokens ?? 0,
+        };
+      }
+    };
+
     child.stdout.on("data", (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
       let nl: number;
@@ -170,31 +241,10 @@ function claude(dir: string, prompt: string, options: ClaudeCodeOptions, progres
         const line = buffer.slice(0, nl).trim();
         buffer = buffer.slice(nl + 1);
         if (!line) continue;
-        let event: Record<string, unknown>;
         try {
-          event = JSON.parse(line) as Record<string, unknown>;
+          handle(JSON.parse(line) as Record<string, unknown>);
         } catch {
-          continue;
-        }
-        if (event.type === "assistant") {
-          const content = ((event.message as { content?: unknown[] } | undefined)?.content ?? []) as Record<string, unknown>[];
-          for (const block of content) {
-            if (block.type === "text" && typeof block.text === "string") lastText = block.text;
-            if (block.type === "tool_use") {
-              const input = (block.input ?? {}) as Record<string, unknown>;
-              const what = input.file_path ?? input.path ?? input.pattern ?? input.command ?? "";
-              progress.note(`${String(block.name).toLowerCase()} ${String(what).replace(dir + "/", "").slice(0, 80)}`.trim());
-            }
-          }
-        }
-        if (event.type === "result") {
-          const usage = (event.usage ?? {}) as Record<string, number>;
-          final = {
-            text: typeof event.result === "string" ? event.result : lastText,
-            costUsd: typeof event.total_cost_usd === "number" ? event.total_cost_usd : 0,
-            inputTokens: (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0),
-            outputTokens: usage.output_tokens ?? 0,
-          };
+          // A line that isn't JSON is Claude Code talking to a terminal; ignore it.
         }
       }
     });
@@ -220,14 +270,22 @@ export async function runClaudeCode(
   progress: Progress,
   options: ClaudeCodeOptions,
 ): Promise<RunOutput> {
-  const dir = await checkout(options, input.ref);
-  progress.note(`working in a clone of ${options.slug} at ${input.ref}`);
+  const conversation = input.conversationId ?? input.episodeId;
+  const { dir, fresh } = await workingCopy(options, conversation, input.ref);
+  progress.note(fresh ? `new working copy of ${options.slug} at ${input.ref}` : "same working copy as before");
 
-  const prompt = `${briefing(input.repo, input.recalled, input.corrections)}\n\n---\n\nTask: ${input.task}`;
-  const run = await claude(dir, prompt, options, progress);
-  // Nothing is billed per task on a subscription, so nothing counts against the daily budget.
-  // (Claude Code's own estimate is what the same work would cost on the API.)
-  const done = { messages: [], inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: 0 };
+  // A resumed session already has the briefing and everything said so far.
+  const resume = fresh ? undefined : input.resume;
+  const prompt = resume ? input.task : `${briefing(input.repo, input.recalled, input.corrections)}\n\n---\n\nTask: ${input.task}`;
+  const run = await claude(dir, prompt, resume, options, input.episodeId, progress);
+  // Nothing is billed per task on a plan, so nothing counts against the daily budget.
+  const done = {
+    messages: [],
+    inputTokens: run.inputTokens,
+    outputTokens: run.outputTokens,
+    costUsd: 0,
+    ...(run.sessionId ? { sessionId: run.sessionId } : {}),
+  };
   const verdict = verdictOf(run.text);
   const said = run.text.replace(/<ox>[\s\S]*<\/ox>/, "").trim();
 
@@ -261,9 +319,10 @@ export async function runClaudeCode(
     ctx.staged.set(entry.path, { path: entry.path, content: content.toString("utf8") });
   }
   if (ctx.staged.size === 0) {
-    return { ...done, result: { kind: "answered", summary: verdict.summary ?? "Claude Code said it changed something, but no file changed." } };
+    return { ...done, result: { kind: "answered", summary: verdict.summary ?? "There was nothing to change, so there is no pull request." } };
   }
   progress.note(`${ctx.staged.size} file(s) changed`);
+  progress.activity?.("Opening the pull request");
   const footer = "\n\n---\nMade by ox through Claude Code, on the owner's laptop.";
   await runTool(
     "open_pull_request",
@@ -272,5 +331,8 @@ export async function runClaudeCode(
   );
   const finished = ctx.finished;
   if (finished?.kind !== "shipped") throw new Error("The pull request could not be opened.");
+  // Settle what was shipped into the working copy, so the next message's changes are only its own.
+  await git(dir, ["add", "-A"], options.token);
+  await git(dir, ["-c", "user.name=ox", "-c", "user.email=ox@localhost", "commit", "--quiet", "--no-verify", "-m", `ox: shipped in ${finished.url}`], options.token).catch(() => undefined);
   return { ...done, result: { kind: "shipped", number: finished.number, url: finished.url, summary: verdict.summary ?? said } };
 }
