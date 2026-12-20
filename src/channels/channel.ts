@@ -17,6 +17,8 @@ export interface Message {
   text: string;
   /** The message this one replies to, when it is a reply: how a task is continued. */
   replyTo?: string;
+  /** Set when the message is a comment on a pull request: ox works on that pull request's branch. */
+  pullRequest?: { number: number; url: string; branch: string };
 }
 
 export interface Channel {
@@ -34,6 +36,13 @@ export interface Channel {
   send(chat: string, text: string, replyTo?: string): Promise<string>;
   /** Shows that ox is working, so a long task doesn't look like a dead bot. Never throws. */
   busy(chat: string): Promise<void>;
+  /**
+   * Replaces the text of a message ox sent, where the platform allows it: one
+   * status message that updates as ox works, instead of a message per step.
+   */
+  edit?(chat: string, id: string, text: string): Promise<void>;
+  /** True where markdown renders (GitHub). Everywhere else ox sends plain text. */
+  readonly markdown?: boolean;
 }
 
 /** Splits on line breaks where it can, so code and lists survive the cut. */

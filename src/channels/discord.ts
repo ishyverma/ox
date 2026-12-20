@@ -185,6 +185,13 @@ export class DiscordChannel implements Channel {
     return last;
   }
 
+  async edit(chat: string, id: string, text: string): Promise<void> {
+    await this.rest(`/channels/${chat}/messages/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ content: text.slice(0, MAX_TEXT), allowed_mentions: { parse: [] } }),
+    });
+  }
+
   async busy(chat: string): Promise<void> {
     try {
       await this.rest(`/channels/${chat}/typing`, { method: "POST" });

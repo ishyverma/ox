@@ -47,6 +47,10 @@ export class TelegramChannel implements Channel {
     }
   }
 
+  async edit(chat: string, id: string, text: string): Promise<void> {
+    await this.api.edit(Number(chat), Number(id), text);
+  }
+
   async send(chat: string, text: string, replyTo?: string): Promise<string> {
     return String(await this.api.send(Number(chat), text, replyTo === undefined ? undefined : Number(replyTo)));
   }

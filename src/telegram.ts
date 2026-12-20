@@ -98,6 +98,20 @@ export class Telegram {
     return last;
   }
 
+  /** Replaces a message's text. "Not modified" is not an error: the text was already right. */
+  async edit(chatId: number, messageId: number, text: string): Promise<void> {
+    try {
+      await this.call("editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: text.slice(0, MAX_TEXT),
+        link_preview_options: { is_disabled: true },
+      });
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes("not modified")) throw error;
+    }
+  }
+
   /** Shows "typing…" so a long task doesn't look like a dead bot. */
   async busy(chatId: number): Promise<void> {
     try {

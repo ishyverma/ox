@@ -161,6 +161,10 @@ export class SlackChannel implements Channel {
     return last;
   }
 
+  async edit(chat: string, id: string, text: string): Promise<void> {
+    await this.call("chat.update", { channel: chat, ts: id, text: text.slice(0, MAX_TEXT), parse: "none", link_names: false });
+  }
+
   /** Slack has no typing indicator for bots, so ox puts 👀 on the message it is working on. */
   async busy(chat: string): Promise<void> {
     const ts = this.latest.get(chat);
