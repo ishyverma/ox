@@ -17,12 +17,12 @@ const fresh = () => {
 
 const repos = { dply: "https://github.com/ishyverma/dply" };
 
-test("reads the grade from the pull request's state and commit count", () => {
-  // ox commits once. More by merge time means a human pushed a correction.
-  expect(verdictOf("merged", 1)).toBe("merged_clean");
-  expect(verdictOf("merged", 3)).toBe("merged_edited");
-  expect(verdictOf("closed", 1)).toBe("closed");
-  expect(verdictOf("open", 1)).toBe("open");
+test("reads the grade from the pull request's state and the human commits on it", () => {
+  // Any commit a human pushed before the merge is a correction.
+  expect(verdictOf("merged", 0)).toBe("merged_clean");
+  expect(verdictOf("merged", 2)).toBe("merged_edited");
+  expect(verdictOf("closed", 0)).toBe("closed");
+  expect(verdictOf("open", 0)).toBe("open");
 });
 
 test("a merge after human edits counts neither way", () => {
@@ -42,7 +42,7 @@ test("a merged pull request credits the notes that task used", async () => {
   episodes.finish(episode.id, { status: "shipped", prNumber: 7, prUrl: "x" });
   memories.noteRecall(episode.id, [note]);
 
-  const github = { pullState: vi.fn(async () => ({ state: "merged" as const, commits: 1 })) } as unknown as GitHub;
+  const github = { pullState: vi.fn(async () => ({ state: "merged" as const, theirs: 0 })) } as unknown as GitHub;
   const swept = await sweep(github, episodes, memories, repos);
 
   expect(swept.settled).toEqual([{ episodeId: episode.id, verdict: "merged_clean" }]);
@@ -57,7 +57,7 @@ test("a closed pull request blames them", async () => {
   episodes.finish(episode.id, { status: "shipped", prNumber: 8 });
   memories.noteRecall(episode.id, [note]);
 
-  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, commits: 1 })) } as unknown as GitHub;
+  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, theirs: 0 })) } as unknown as GitHub;
   await sweep(github, episodes, memories, repos);
   expect(memories.get(note.id)?.hurt).toBe(1);
 });
@@ -65,7 +65,7 @@ test("a closed pull request blames them", async () => {
 test("a note that keeps being wrong is retired, not deleted", async () => {
   const { episodes, memories } = fresh();
   const note = memories.save({ repo: "dply", kind: "convention", subject: "style", body: "wrong guess" });
-  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, commits: 1 })) } as unknown as GitHub;
+  const github = { pullState: vi.fn(async () => ({ state: "closed" as const, theirs: 0 })) } as unknown as GitHub;
 
   for (let i = 0; i < RETIRE_AFTER; i++) {
     const episode = episodes.start("dply", `attempt ${i}`);
@@ -87,7 +87,7 @@ test("a pull request still open settles nothing", async () => {
   episodes.finish(episode.id, { status: "shipped", prNumber: 9 });
   memories.noteRecall(episode.id, [note]);
 
-  const github = { pullState: vi.fn(async () => ({ state: "open" as const, commits: 1 })) } as unknown as GitHub;
+  const github = { pullState: vi.fn(async () => ({ state: "open" as const, theirs: 0 })) } as unknown as GitHub;
   const swept = await sweep(github, episodes, memories, repos);
   expect(swept.settled).toEqual([]);
   expect(memories.get(note.id)?.helped).toBe(0);
@@ -127,7 +127,7 @@ test("a merge after human edits keeps the human's diff, and the next task sees i
   episodes.finish(episode.id, { status: "shipped", prNumber: 11 });
 
   const github = {
-    pullState: vi.fn(async () => ({ state: "merged" as const, commits: 2 })),
+    pullState: vi.fn(async () => ({ state: "merged" as const, theirs: 1 })),
     correctionDiff: vi.fn(async () => "--- src/cron.ts\n-  part\n+  parts"),
   } as unknown as GitHub;
   await sweep(github, episodes, memories, repos);
@@ -150,7 +150,7 @@ test("failing to fetch the correction still records the verdict", async () => {
   const episode = episodes.start("dply", "x");
   episodes.finish(episode.id, { status: "shipped", prNumber: 12 });
   const github = {
-    pullState: vi.fn(async () => ({ state: "merged" as const, commits: 3 })),
+    pullState: vi.fn(async () => ({ state: "merged" as const, theirs: 2 })),
     correctionDiff: vi.fn(async () => { throw new Error("rate limited"); }),
   } as unknown as GitHub;
   await sweep(github, episodes, memories, repos);
@@ -180,6 +180,23 @@ test("the correction is only what came after ox's own commit", async () => {
   expect(diff).toContain("--- src/cron.ts");
   expect(diff).not.toContain("SHOULD-NOT-APPEAR");
   expect(calls.some((path) => path.endsWith("/commits/ox111"))).toBe(false);
+});
+
+test("ox's own follow-up commits are not mistaken for a human's correction", async () => {
+  const fetchImpl = vi.fn(async (url: string | URL) => {
+    const path = String(url).replace("https://api.github.com", "");
+    if (path.endsWith("/pulls/6")) return Response.json({ state: "closed", merged: true, commits: 3 });
+    if (path.includes("/pulls/6/commits")) {
+      return Response.json([
+        { sha: "a", commit: { message: "fix plural" } },
+        { sha: "b", commit: { message: "also the tests\n\nPushed-by: ox" } },
+        { sha: "c", commit: { message: "tidy" } },
+      ]);
+    }
+    return Response.json({ files: [] });
+  }) as unknown as typeof fetch;
+  // Three commits, one of them a human's: edited, not clean, and not two edits.
+  expect(await new RealGitHub("t", fetchImpl).pullState("me/dply", 6)).toEqual({ state: "merged", theirs: 1 });
 });
 
 test("draws the learning curve week by week from graded work", () => {

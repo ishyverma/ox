@@ -27,13 +27,13 @@ export interface Swept {
   retired: string[];
 }
 
-/** Reads the verdict from the pull request's state and its commit count. */
-export function verdictOf(state: "open" | "merged" | "closed", commits: number): Verdict {
+/** Reads the verdict from the pull request's state and how many commits on it a human made. */
+export function verdictOf(state: "open" | "merged" | "closed", theirs: number): Verdict {
   if (state === "open") return "open";
   if (state === "closed") return "closed";
-  // ox commits exactly once. More than one by merge time means a human pushed
-  // on top, so it was nearly right rather than right.
-  return commits > 1 ? "merged_edited" : "merged_clean";
+  // Any commit by a human before the merge means it was nearly right rather
+  // than right. ox's own follow-ups are marked, and don't count.
+  return theirs > 0 ? "merged_edited" : "merged_clean";
 }
 
 export const helpedBy = (verdict: Verdict): boolean | undefined => {
@@ -60,7 +60,7 @@ export async function sweep(github: GitHub, episodes: Episodes, memories: Memory
     let verdict: Verdict;
     try {
       const state = await github.pullState(slug, episode.prNumber);
-      verdict = verdictOf(state.state, state.commits);
+      verdict = verdictOf(state.state, state.theirs);
     } catch {
       // A pull request we cannot read tells us nothing; try again next sweep.
       continue;

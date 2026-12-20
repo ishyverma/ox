@@ -106,7 +106,7 @@ test("a merged graduation retires ox's copy; a closed one keeps it for good", as
     defaultBranch: vi.fn(async () => "main"),
     readFile: vi.fn(async () => "# Mine\n"),
     openPullRequest: vi.fn(async () => ({ number: 80, url: "u" })),
-    pullState: vi.fn(async () => ({ state: "merged" as const, commits: 1 })),
+    pullState: vi.fn(async () => ({ state: "merged" as const, theirs: 0 })),
   };
   const merged = setup(github as unknown as GitHub);
   const note = merged.proved("rule a", 3);
@@ -116,7 +116,7 @@ test("a merged graduation retires ox's copy; a closed one keeps it for good", as
   // Graduation neither credits nor blames the note.
   expect(merged.memories.get(note.id)?.helped).toBe(3);
 
-  const closedGithub = { ...github, pullState: vi.fn(async () => ({ state: "closed" as const, commits: 1 })) };
+  const closedGithub = { ...github, pullState: vi.fn(async () => ({ state: "closed" as const, theirs: 0 })) };
   const closed = setup(closedGithub as unknown as GitHub);
   const kept = closed.proved("rule b", 3);
   await graduate(closed.services, "dply");
