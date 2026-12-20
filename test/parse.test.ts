@@ -19,6 +19,11 @@ test("reads commands, with or without the bot's name", () => {
   expect(parseMessage("/cancel now", repos)).toEqual({ kind: "command", command: "cancel", text: "now" });
 });
 
+test("reads ! as a command too, because Slack keeps / for itself", () => {
+  expect(parseMessage("!status", repos)).toEqual({ kind: "command", command: "status", text: "" });
+  expect(parseMessage("!graduate dply", repos)).toEqual({ kind: "command", command: "graduate", text: "dply" });
+});
+
 test("makes a title and a slug from a task", () => {
   expect(titleOf("fix the test\nand tidy up")).toBe("fix the test");
   expect(titleOf("x".repeat(100))).toHaveLength(80);

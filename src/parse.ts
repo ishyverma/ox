@@ -16,7 +16,8 @@ export interface Parsed {
  */
 export function parseMessage(raw: string, repos: readonly string[]): Parsed {
   const text = raw.trim();
-  const command = text.match(/^\/([a-z_]+)(?:@\S+)?\s*(.*)$/is);
+  // "/status" everywhere, and "!status" because Slack keeps "/" for itself.
+  const command = text.match(/^[/!]([a-z_]+)(?:@\S+)?\s*(.*)$/is);
   if (command) {
     return { kind: "command", command: command[1]!.toLowerCase(), text: (command[2] ?? "").trim() };
   }
