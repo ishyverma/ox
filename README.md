@@ -1,6 +1,6 @@
 # ox
 
-A coding agent you message from Telegram or Discord. It reads your repository,
+A coding agent you message from Telegram, Discord, Slack or WhatsApp. It reads your repository,
 opens a pull request, and remembers what it learned — and it knows whether what
 it remembers is any good, because it checks what you did with the pull request.
 
@@ -12,7 +12,7 @@ ox:   Reading src/cron.ts…
 ox:   https://github.com/you/dply/pull/41
 ```
 
-`ox` is a working name, and this is a prototype: it builds, it has 70 tests, and
+`ox` is a working name, and this is a prototype: it builds, it has 84 tests, and
 **no task has yet run end to end against a real repository.**
 
 ## See it in ten seconds
@@ -22,7 +22,9 @@ pnpm install && pnpm build
 node dist/cli.js demo
 ```
 
-Open http://localhost:4319. That is the real dashboard on six weeks of
+Open http://localhost:4319. That is the real dashboard — repositories and tasks
+on the left, the selected task as a conversation in the middle, its record, the
+memory and the learning curve on the right — on six weeks of
 **invented** history — no keys, no tokens, nothing to configure. The page says
 it is demo data, and it lives in its own file that ox never uses for real work.
 
@@ -59,7 +61,9 @@ model would be told before it starts**, with the scores.
 
 ```
 Telegram ┐
-Discord  ┼─► ox (your machine) ──► Claude (Messages API, tool use)
+Discord  ┤
+Slack    ┼─► ox (your machine) ──► Claude (Messages API, tool use)
+WhatsApp ┤     │                         │
 terminal ┘     │                         │
                │                         └─► GitHub REST: read, propose, open PR
                ├─ SQLite: episodes, outcomes, memories (FTS5 + BM25)
@@ -98,8 +102,23 @@ Read and write**, limited to the repositories you list. Nothing else.
 **Chat apps are optional.** Telegram: a bot from
 [@BotFather](https://t.me/botfather) and your user ID from @userinfobot. Discord:
 a bot from the developer portal and your user ID (Developer Mode → Copy User ID).
-ox answers **direct messages from that one user** and ignores everyone else
-without replying. Without either, use the terminal.
+Slack: an app with Socket Mode on, the `message.im` event and the `chat:write`,
+`im:history` and `reactions:write` scopes; its bot token, an app-level token with
+`connections:write`, and your member ID. Slack keeps `/` for itself, so commands
+there start with `!` (`!status`). WhatsApp: Meta's Cloud API, which only delivers
+to a webhook, so ox listens on `OX_WHATSAPP_PORT` for a tunnel
+(`cloudflared tunnel --url http://localhost:4320`, then
+`https://<tunnel>/whatsapp` in Meta's webhook form). Every delivery must carry a
+valid app-secret signature; the dashboard is never exposed. `.env.example` walks
+through each.
+
+ox answers **direct messages from one user per app** and ignores everyone else
+without replying. Without any of them, use the terminal.
+
+**Replying continues a task.** Reply to anything ox sent (in Slack, reply in the
+thread). If that task's pull request is still open, ox works on its branch and
+pushes one more commit to it; once it is merged or closed, a reply starts a new
+pull request from the default branch.
 
 ## From the terminal
 
@@ -128,6 +147,9 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
 | `OX_DEFAULT_REPO` | used when a task names none | the only repo, if there is one |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_ID` | the Telegram bot, and the one user it answers | off |
 | `DISCORD_BOT_TOKEN`, `DISCORD_OWNER_ID` | the Discord bot, and the one user it answers | off |
+| `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_OWNER_ID` | the Slack app over Socket Mode, and the one member it answers | off |
+| `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_OWNER` | WhatsApp Cloud API, and the one number it answers | off |
+| `OX_WHATSAPP_PORT` | the WhatsApp webhook, on localhost, for a tunnel | `4320` |
 | `OX_DAILY_BUDGET` | dollars a day before ox refuses new tasks | `5` |
 | `OX_CONCURRENCY` | tasks at once | `2` |
 | `OX_DB` | where everything it knows lives | `ox.db` |
@@ -150,7 +172,7 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
 
 ## Things to know
 
-- **Telegram and Discord are not secure channels.** Don't paste secrets at your bot.
+- **Chat apps are not secure channels.** Don't paste secrets at your bot.
 - **The dashboard binds to 127.0.0.1** with no authentication, because anyone on
   your loopback already has your laptop.
 - **Costs are estimates** from published per-token prices, with cache reads and
@@ -162,7 +184,7 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
 
 ```sh
 pnpm check    # types
-pnpm test     # 70 tests: memory, learning, graduation, cost, channels, CLI
+pnpm test     # 84 tests: memory, learning, graduation, cost, channels, CLI
 ```
 
 The agent's prompt is [src/prompt.ts](src/prompt.ts). That is the product;

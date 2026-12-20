@@ -15,7 +15,7 @@ your machine                                          elsewhere
 ┌─────────────────────────────────────┐
 │  ox daemon (one Node process)       │   Messages    ┌──────────────┐
 │  ┌───────────────────────────────┐  │   + tool use  │  Claude      │
-│  │ ingress (Telegram)            │◄─┼───────────────┤              │
+│  │ ingress (4 chat apps)         │◄─┼───────────────┤              │
 │  ├───────────────────────────────┤  │               └──────────────┘
 │  │ task queue (bounded pool)     │  │
 │  ├───────────────────────────────┤  │   REST        ┌──────────────┐
@@ -150,8 +150,9 @@ memories ◄── sweeper: credit / blame / retire ◄── merged clean
 | merged after human edits | nearly right | **the human's edit diff is the correction** — the most valuable signal in the system |
 | closed unmerged | wrong | blame every note the task was handed |
 
-ox commits exactly once, so a merged pull request with more than one commit means
-a human pushed on top. `merged after edits` deliberately counts neither way: it
+Every commit ox makes ends in a `Pushed-by: ox` trailer, so a merged pull request
+with any commit lacking it means a human pushed on top. (ox can add commits of its
+own: a reply about an open pull request pushes to that pull request's branch.) `merged after edits` deliberately counts neither way: it
 was useful enough to merge and wrong enough to need fixing, and scoring it either
 way would teach a lie. A revert after merging would be the strongest negative
 signal of all; the schema has a verdict for it, but nothing detects reverts yet.
@@ -250,8 +251,8 @@ that it could.
 - **More tasks at once** — raise `OX_CONCURRENCY`. The queue already claims
   safely; the real limit is spend, not CPU.
 - **More chat surfaces** — each is a `Channel`: connect, listen, send, show
-  busy. Telegram and Discord exist; Slack or GitHub comments would be a third
-  file, with nothing downstream changing. Owner filtering lives inside each
+  busy. Telegram, Discord, Slack and WhatsApp exist, each one file, with nothing
+  downstream changing; GitHub comments would be one more. Owner filtering lives inside each
   channel, because "who is the owner" is answered in each platform's own ids.
 - **Two machines** — the point at which SQLite becomes Postgres and the worker
   pool becomes worker processes. Not before.
@@ -265,6 +266,11 @@ that it could.
 - **One owner per channel.** A message from anyone else is dropped without a
   reply, so the bot reveals nothing to a stranger who finds it. A bot token with
   no owner ID is refused at startup rather than allowed to answer everyone.
+- **Slack over Socket Mode, WhatsApp behind a signature.** Slack connects out
+  from ox, so nothing listens for it. WhatsApp can only deliver to a webhook, so
+  it gets its own loopback port for a tunnel, apart from the dashboard, and any
+  delivery without a valid `X-Hub-Signature-256` from the app secret is refused
+  before its body is read.
 - **Discord sees as little as possible.** The `DIRECT_MESSAGES` intent only: no
   server messages, no privileged content intent. Replies set an empty
   `allowed_mentions`, so the model's text can never ping anyone.
@@ -288,21 +294,21 @@ that it could.
 - Automatic graduation (§5).
 - Parallel agents on one task. Capy's fan-out is a different problem; ox runs one
   agent per task and gets concurrency from running several tasks.
-- Slack. The channel seam makes it one more file; it isn't here because two chat
-  apps prove the seam and a third adds nothing to the design.
-- WhatsApp — either a Meta business account, review and a dedicated number, or a
-  library that risks the number being banned.
+- WhatsApp through an unofficial library. That risks the number being banned;
+  ox uses Meta's Cloud API, which needs a Meta business app and a number for it.
 
 ## 10. Current state
 
-Built: Telegram and Discord channels and a terminal interface; the bounded pool;
+Built: Telegram, Discord, Slack and WhatsApp channels and a terminal interface; the bounded pool;
 the agent loop and its eight tools; the GitHub client; SQLite with forward
 migrations; ranked recall; the sweeper that grades pull requests and retires
 wrong notes; corrections shown to the next task; graduation into `CLAUDE.md`;
 the learning curve; per-token cost and a daily cap; the dashboard, and a demo of
-it that needs no credentials; replies that continue a task. 70 tests.
+it that needs no credentials; replies that continue a task, and that update the
+task's pull request while it is still open. 84 tests.
 
-Not yet built: the held-out eval (§5), Slack, and WhatsApp.
+Not yet built: the held-out eval (§5), revert detection, and a queue that
+survives a restart.
 
 **No task has yet run end to end against a real repository**, which is the only
 milestone that matters. Everything above is verified by tests and by the demo

@@ -148,9 +148,9 @@ everyone else without replying.
 ## 8. Non-goals
 
 - **A hosted version.** No sign-up, no server, no database, nothing to breach.
-- **WhatsApp, for now.** It needs either a Meta business account, app review and
-  a dedicated number, or a library that risks your number being banned. Slack is
-  a single file on the existing channel seam and simply isn't written.
+- **WhatsApp through an unofficial library.** That risks your number being
+  banned. ox uses Meta's Cloud API instead, which needs a Meta business app and a
+  number for it, and a tunnel to the webhook.
 - **Being a general assistant.** Email, calendar and real-world errands are a
   different product. This one touches repositories.
 - **Autonomy past the pull request.** It does not merge, deploy, or push to a
@@ -201,7 +201,7 @@ everyone else without replying.
 ### Phase 3 — Reach
 - [ ] Triage from an issue link
 - [ ] Scheduled work ("every Monday, check for stale dependencies")
-- [ ] Slack; WhatsApp, done properly
+- [x] Slack (Socket Mode) and WhatsApp (Cloud API, signed webhook)
 
 ### Phase 4 — Later
 - [ ] Review existing pull requests, not just open new ones
@@ -240,9 +240,6 @@ reason, but it is a measure of the system, not of value.
 - The name. `ox` is a placeholder.
 - Where does it run? It must be reachable whenever you message it, which argues
   for a small always-on machine over a laptop.
-- When a reply asks for a change to a pull request ox already opened, should it
-  push to that branch rather than open a new pull request? Today it opens a new
-  one that says which it follows up — simpler, but noisier.
 - Should it ever answer a question without touching code ("why does this test
   fail?"), or is read-only work a different mode?
 - How much should it say while working? Silence feels broken; narration is noise.
