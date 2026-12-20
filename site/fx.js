@@ -222,17 +222,27 @@
       '<path class="shine" d="M-20 70 70 -20h14L-6 70Z" fill="#fff" opacity=".28"/>' +
       '<path class="shine" d="M-4 90 86 0h6L2 90Z" fill="#fff" opacity=".18"/></g>' +
       glyph + "</svg>";
-    if (still) return;
-    // Pick it up and put it somewhere else. It follows the pointer exactly, and tilts as it lands.
-    var x = 0, y = 0, sx = 0, sy = 0, dragging = false, tilt = parseFloat(el.getAttribute("data-tilt") || "0");
-    el.style.transform = "translate(0,0) rotate(" + tilt + "deg)";
+    var tilt = parseFloat(el.getAttribute("data-tilt") || "0");
+    el.style.transform = "rotate(" + tilt + "deg)";
+    // Only the stickers on the ox come off, and they stay on the ox.
+    var board = el.closest(".stickers");
+    if (still || !board) return;
+    el.classList.add("loose");
+    var x = 0, y = 0, sx = 0, sy = 0, dragging = false;
+    var fence = function (nx, ny) {
+      var bw = board.clientWidth, bh = board.clientHeight, w = el.offsetWidth, h = el.offsetHeight;
+      var m = w * 0.12; // the white border may hang over the edge a little
+      return [Math.max(-el.offsetLeft - m, Math.min(bw - el.offsetLeft - w + m, nx)),
+              Math.max(-el.offsetTop - m, Math.min(bh - el.offsetTop - h + m, ny))];
+    };
     el.addEventListener("pointerdown", function (e) {
+      if (dragging) return;
       dragging = true; sx = e.clientX - x; sy = e.clientY - y;
       el.setPointerCapture(e.pointerId); el.classList.add("held");
     });
     el.addEventListener("pointermove", function (e) {
       if (!dragging) return;
-      x = e.clientX - sx; y = e.clientY - sy;
+      var p = fence(e.clientX - sx, e.clientY - sy); x = p[0]; y = p[1];
       el.style.transform = "translate(" + x + "px," + y + "px) rotate(" + (tilt + Math.max(-12, Math.min(12, e.movementX * 1.5))) + "deg) scale(1.06)";
     });
     var drop = function () {
@@ -247,62 +257,140 @@
   function stickers(list) { list.forEach(sticker); }
 
   /* ---------- bento ---------- */
-  function bento(root) {
-    // The learning curve: hovering reads the week under the pointer.
-    var chart = root.querySelector("[data-bento=chart]");
-    if (chart) {
-      var pts = Array.prototype.slice.call(chart.querySelectorAll(".pt"));
-      var tip = chart.querySelector(".tip");
-      var label = chart.querySelector("[data-read]");
-      var pick = function (i) {
-        pts.forEach(function (p, j) { p.classList.toggle("on", j === i); });
-        var p = pts[i];
-        tip.setAttribute("transform", "translate(" + p.getAttribute("cx") + " " + p.getAttribute("cy") + ")");
-        label.textContent = "week " + (i + 1) + " · " + p.getAttribute("data-v") + "% merged";
-      };
-      chart.addEventListener("pointermove", function (e) {
-        var svg = chart.querySelector("svg"), b = svg.getBoundingClientRect();
-        var u = ((e.clientX - b.left) / b.width) * 400;
-        var best = 0;
-        pts.forEach(function (p, j) { if (Math.abs(p.getAttribute("cx") - u) < Math.abs(pts[best].getAttribute("cx") - u)) best = j; });
-        pick(best);
-      });
-      pick(pts.length - 1);
-    }
-    // Reading: the line under the pointer is the one being read.
-    var code = root.querySelector("[data-bento=code]");
-    if (code) {
-      var rows = Array.prototype.slice.call(code.querySelectorAll(".row"));
-      var read = code.querySelector("[data-read]");
-      rows.forEach(function (row, i) {
-        row.addEventListener("pointerenter", function () {
-          rows.forEach(function (r) { r.classList.toggle("on", r === row); });
-          read.textContent = "src/cron.ts · line " + (38 + i);
+  // A 5 x 7 dot-matrix face for the big numbers, drawn as SVG dots.
+  var DOTS = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    "#": ["01010", "01010", "11111", "01010", "11111", "01010", "01010"],
+    "+": ["00000", "00100", "00100", "11111", "00100", "00100", "00000"],
+    "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+    ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+    "/": ["00001", "00001", "00010", "00100", "01000", "10000", "10000"],
+    ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+    " ": ["000", "000", "000", "000", "000", "000", "000"],
+  };
+  function dotText(svg, text) {
+    var step = 6, r = 2.3, x = 0, out = "";
+    text.split("").forEach(function (ch) {
+      var g = DOTS[ch] || DOTS[" "];
+      g.forEach(function (row, j) {
+        row.split("").forEach(function (on, i) {
+          if (on === "1") out += '<circle cx="' + (x + i * step + r) + '" cy="' + (j * step + r) + '" r="' + r + '"/>';
         });
       });
-    }
-    // The budget: move across the dial to spend; at five dollars ox stops.
-    var dial = root.querySelector("[data-bento=budget]");
-    if (dial) {
-      var arc = dial.querySelector(".spent"), says = dial.querySelector("[data-read]"), knob = dial.querySelector(".knob");
-      var LEN = 2 * Math.PI * 70 * 0.75;
-      var set = function (share) {
-        share = Math.max(0, Math.min(1, share));
-        arc.style.strokeDasharray = (LEN * share).toFixed(1) + " 999";
-        var a = (135 + 270 * share) * Math.PI / 180;
-        knob.setAttribute("cx", (100 + 70 * Math.cos(a)).toFixed(1));
-        knob.setAttribute("cy", (100 + 70 * Math.sin(a)).toFixed(1));
-        var spent = 5 * share;
-        says.textContent = share >= 0.999 ? "$5.00 of $5.00 · ox stops for today" : "$" + spent.toFixed(2) + " of $5.00 today";
-        dial.classList.toggle("full", share >= 0.999);
+      x += (g[0].length + 1) * step;
+    });
+    svg.setAttribute("viewBox", "0 0 " + Math.max(1, x - step) + " " + (6 * step + 2 * r));
+    svg.style.width = ((x - step) / (6 * step + 2 * r)) + "em";
+    svg.innerHTML = out;
+  }
+
+  // Text that changes slides up and sharpens instead of swapping.
+  function roll(el, text) {
+    if (el.textContent === text) return;
+    if (still) { el.textContent = text; return; }
+    el.classList.add("out");
+    setTimeout(function () { el.textContent = text; el.classList.remove("out"); el.classList.add("in"); el.offsetWidth; el.classList.remove("in"); }, 140);
+  }
+
+  function bento(root) {
+    // 1. The live status: ox walks through a task, the border fills as it goes.
+    var live = root.querySelector("[data-bento=live]");
+    if (live) {
+      var STEPS = [
+        ["Got it", "fix the “1 parts” wording", "0.00"],
+        ["Remembering", "2 notes about this repo", "0.04"],
+        ["Reading", "src/cron.ts, line 41", "0.19"],
+        ["Writing", "2 files, +12 −3", "0.33"],
+        ["PR #18 open", "waiting for you to look", "0.42"],
+      ];
+      var ring = live.querySelector(".ring-on"), head = live.querySelector("[data-head]"), sub = live.querySelector("[data-sub]");
+      var cost = live.querySelector("[data-cost]"), count = live.querySelector("[data-count]"), pill = live.querySelector(".pill");
+      var i = 0, timer = 0, seen = false;
+      var show = function (n) {
+        i = n;
+        ring.style.strokeDashoffset = String(100 - (100 * (n + 1)) / STEPS.length);
+        roll(head, STEPS[n][0]); roll(sub, STEPS[n][1]); roll(cost, "$" + STEPS[n][2]);
+        dotText(count, (n + 1) + "/5");
+        pill.classList.toggle("done", n === STEPS.length - 1);
       };
-      dial.addEventListener("pointermove", function (e) {
-        var b = dial.getBoundingClientRect();
-        set((e.clientX - b.left - b.width * 0.15) / (b.width * 0.7));
-      });
-      set(0.21);
+      var tick = function () {
+        clearTimeout(timer);
+        if (!seen || still) return;
+        timer = setTimeout(function () { show((i + 1) % STEPS.length); tick(); }, i === STEPS.length - 1 ? 3200 : 1900);
+      };
+      show(STEPS.length - 1);
+      new IntersectionObserver(function (e) {
+        seen = e[0].isIntersecting;
+        if (seen && !still) { show(0); tick(); } else clearTimeout(timer);
+      }, { threshold: 0.4 }).observe(live);
+      pill.addEventListener("click", function () { show((i + 1) % STEPS.length); tick(); });
     }
-    // The cloud floats off when you come near; ox stays on the laptop.
+
+    // 2. The budget: a slider whose thumb carries the number.
+    var slide = root.querySelector("[data-bento=slider]");
+    if (slide) {
+      var track = slide.querySelector(".track"), thumb = slide.querySelector(".thumb"), fill = slide.querySelector(".fill");
+      var num = slide.querySelector("[data-num]"), says = slide.querySelector("[data-says]");
+      var MIN = 1, MAX = 20, value = 5;
+      var set = function (v) {
+        value = Math.max(MIN, Math.min(MAX, Math.round(v)));
+        var t = (value - MIN) / (MAX - MIN);
+        thumb.style.left = (t * 100) + "%";
+        fill.style.width = (t * 100) + "%";
+        num.textContent = value;
+        thumb.setAttribute("aria-valuenow", value);
+        thumb.setAttribute("aria-valuetext", "$" + value + " a day");
+        says.textContent = "OX_DAILY_BUDGET=" + value;
+      };
+      var fromX = function (x) { var b = track.getBoundingClientRect(); set(MIN + ((x - b.left) / b.width) * (MAX - MIN)); };
+      var held = false;
+      track.parentNode.addEventListener("pointerdown", function (e) {
+        if (held) return; held = true; thumb.classList.add("held");
+        track.parentNode.setPointerCapture(e.pointerId); fromX(e.clientX);
+      });
+      track.parentNode.addEventListener("pointermove", function (e) { if (held) fromX(e.clientX); });
+      var let_go = function () { held = false; thumb.classList.remove("held"); };
+      track.parentNode.addEventListener("pointerup", let_go);
+      track.parentNode.addEventListener("pointercancel", let_go);
+      thumb.addEventListener("keydown", function (e) {
+        var d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key];
+        if (e.key === "Home") d = MIN - value; if (e.key === "End") d = MAX - value;
+        if (d) { e.preventDefault(); set(value + d); }
+      });
+      set(5);
+    }
+
+    // 3. The pull request and what ox learns from it: merge it, and the note moves.
+    var pr = root.querySelector("[data-bento=pr]"), learn = root.querySelector("[data-bento=learn]");
+    if (pr && learn) {
+      var prNum = pr.querySelector("[data-dots]"), state = pr.querySelector("[data-state]"), merge = pr.querySelector("[data-merge]");
+      var big = learn.querySelector("[data-dots]"), verdict = learn.querySelector("[data-verdict]"), when = learn.querySelector("[data-when]"), lit = learn.querySelector(".lit");
+      dotText(prNum, "#18");
+      var merged = false;
+      var paint = function () {
+        roll(state, merged ? "merged" : "open");
+        merge.querySelector("span").textContent = merged ? "Undo" : "Merge it";
+        pr.classList.toggle("merged", merged);
+        dotText(big, merged ? "+1" : "0");
+        roll(verdict, merged ? "merged as-is" : "waiting for you");
+        roll(when, merged ? "graded just now" : "not graded yet");
+        learn.classList.toggle("on", merged);
+        lit.textContent = merged ? "Proved" : "Learning";
+      };
+      merge.addEventListener("click", function () { merged = !merged; paint(); });
+      paint();
+    }
+
+    // 4. The cloud floats off when you come near; ox stays on the laptop.
     var sky = root.querySelector("[data-bento=cloud]");
     if (sky) {
       sky.addEventListener("pointerenter", function () { sky.classList.add("away"); });
