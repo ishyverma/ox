@@ -17,6 +17,25 @@ export interface Config {
     /** The owner's Discord user id: a long number, from Developer Mode → Copy User ID. */
     ownerId: string;
   };
+  /** Slack, over Socket Mode: direct messages to an app, from one owner. */
+  slack?: {
+    /** The bot token, xoxb-…, which sends replies. */
+    botToken: string;
+    /** The app-level token, xapp-…, with connections:write, which opens the socket. */
+    appToken: string;
+    /** The owner's Slack member ID: U…, from their profile → Copy member ID. */
+    ownerId: string;
+  };
+  /** WhatsApp, through Meta's Cloud API and a webhook on its own port. */
+  whatsapp?: {
+    token: string;
+    phoneId: string;
+    appSecret: string;
+    verifyToken: string;
+    /** The owner's number, digits only, country code first. */
+    owner: string;
+    port: number;
+  };
   /** A GitHub token that can read the repos and push branches to them. */
   githubToken: string;
   /** Repositories ox may work in, by short name. */
@@ -111,6 +130,56 @@ function readDiscord(env: NodeJS.ProcessEnv): Config["discord"] {
   return { token, ownerId };
 }
 
+/** Slack, all or nothing: two tokens and an owner, or none of them. */
+function readSlack(env: NodeJS.ProcessEnv): Config["slack"] {
+  const botToken = env.SLACK_BOT_TOKEN?.trim();
+  const appToken = env.SLACK_APP_TOKEN?.trim();
+  const ownerId = env.SLACK_OWNER_ID?.trim();
+  if (!botToken && !appToken && !ownerId) return undefined;
+  if (!botToken?.startsWith("xoxb-")) {
+    throw new ConfigError("SLACK_BOT_TOKEN isn't a bot token.", "Copy the xoxb- token from your app's OAuth & Permissions page, or remove the SLACK_ settings.");
+  }
+  if (!appToken?.startsWith("xapp-")) {
+    throw new ConfigError(
+      "SLACK_APP_TOKEN isn't an app-level token.",
+      "In your app's Basic Information, create an app-level token with connections:write and set the xapp- value.",
+    );
+  }
+  if (!ownerId) {
+    throw new ConfigError(
+      "SLACK_BOT_TOKEN is set but SLACK_OWNER_ID isn't, so the bot would answer anyone.",
+      "In Slack, open your profile, choose ⋯ → Copy member ID, and set it.",
+    );
+  }
+  if (!/^[UW][A-Z0-9]{6,}$/.test(ownerId)) {
+    throw new ConfigError(`SLACK_OWNER_ID "${ownerId}" isn't a Slack member ID.`, "It starts with U: profile → ⋯ → Copy member ID.");
+  }
+  return { botToken, appToken, ownerId };
+}
+
+/** WhatsApp, all or nothing: an unsigned or ownerless webhook is refused outright. */
+function readWhatsApp(env: NodeJS.ProcessEnv): Config["whatsapp"] {
+  const names = ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_ID", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_OWNER"] as const;
+  const values = names.map((name) => env[name]?.trim() ?? "");
+  if (values.every((value) => !value)) return undefined;
+  const missing = names.filter((_, index) => !values[index]);
+  if (missing.length > 0) {
+    throw new ConfigError(
+      `WhatsApp is half set up: ${missing.join(", ")} ${missing.length === 1 ? "isn't" : "aren't"} set.`,
+      "Set all five WHATSAPP_ settings (see .env.example), or remove them.",
+    );
+  }
+  const [token, phoneId, appSecret, verifyToken, ownerRaw] = values as [string, string, string, string, string];
+  const owner = ownerRaw.replace(/[\s+()-]/g, "");
+  if (!/^\d{8,15}$/.test(owner)) {
+    throw new ConfigError(`WHATSAPP_OWNER "${ownerRaw}" isn't a phone number.`, "Digits with the country code, such as 919876543210.");
+  }
+  if (!/^\d+$/.test(phoneId)) {
+    throw new ConfigError(`WHATSAPP_PHONE_ID "${phoneId}" isn't a phone number ID.`, "It's the long number on WhatsApp → API Setup, not the phone number itself.");
+  }
+  return { token, phoneId, appSecret, verifyToken, owner, port: whole(env, "OX_WHATSAPP_PORT", 4320, 1024, 65535) };
+}
+
 /** A positive dollar amount from the environment, or the default. */
 function dollars(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
   const raw = env[name]?.trim();
@@ -142,6 +211,8 @@ function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const telegram = readTelegram(env);
   const discord = readDiscord(env);
+  const slack = readSlack(env);
+  const whatsapp = readWhatsApp(env);
   const githubToken = required(
     env,
     "GITHUB_TOKEN",
@@ -172,6 +243,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     ...(telegram === undefined ? {} : { telegram }),
     ...(discord === undefined ? {} : { discord }),
+    ...(slack === undefined ? {} : { slack }),
+    ...(whatsapp === undefined ? {} : { whatsapp }),
     githubToken,
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),

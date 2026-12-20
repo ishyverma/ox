@@ -1,6 +1,6 @@
 /**
- * A place the owner can talk to ox from. Telegram and Discord are the two that
- * exist; the daemon treats them identically, which is the point of this file.
+ * A place the owner can talk to ox from: Telegram, Discord, Slack, WhatsApp.
+ * The daemon treats them identically, which is the point of this file.
  *
  * Owner filtering happens inside each channel, because "who is the owner" is
  * answered in each platform's own ids. A channel never delivers a message from

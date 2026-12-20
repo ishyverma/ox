@@ -10,7 +10,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Channel, Message } from "./channels/channel.js";
 import { DiscordChannel } from "./channels/discord.js";
+import { SlackChannel } from "./channels/slack.js";
 import { TelegramChannel } from "./channels/telegram.js";
+import { WhatsAppChannel } from "./channels/whatsapp.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
 import { GitHub } from "./github.js";
@@ -30,6 +32,7 @@ const HELP = `Send me a task and I'll open a pull request.
   dply: bump the pnpm version in CI
 
 Reply to any of my messages to carry on that task.
+Commands start with / or, in Slack, with !
 
   /repos     repositories I can work in
   /status    what I'm doing, and what it has cost
@@ -42,6 +45,8 @@ export function channelsFor(config: Config): Channel[] {
   const channels: Channel[] = [];
   if (config.telegram) channels.push(new TelegramChannel(config.telegram.token, config.telegram.ownerId));
   if (config.discord) channels.push(new DiscordChannel(config.discord.token, config.discord.ownerId));
+  if (config.slack) channels.push(new SlackChannel(config.slack.botToken, config.slack.appToken, config.slack.ownerId));
+  if (config.whatsapp) channels.push(new WhatsAppChannel(config.whatsapp));
   return channels;
 }
 
@@ -51,7 +56,7 @@ async function main(): Promise<void> {
   if (channels.length === 0) {
     throw new ConfigError(
       "The daemon needs a chat app to listen on, and none is set up.",
-      "Set TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID, or DISCORD_BOT_TOKEN and DISCORD_OWNER_ID — or use `ox task` and `ox dashboard` without either.",
+      "Set up Telegram, Discord, Slack or WhatsApp (see .env.example) — or use `ox task` and `ox dashboard` without a chat app.",
     );
   }
 
