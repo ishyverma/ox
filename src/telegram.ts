@@ -49,6 +49,23 @@ export class Telegram {
     return payload.result;
   }
 
+  /**
+   * Gives the bot the ox picture, once: only when it has no photo yet, so a
+   * picture the owner chose in @BotFather is never replaced.
+   */
+  async ensurePhoto(png: Uint8Array): Promise<"set" | "kept"> {
+    const me = await this.call<{ id: number }>("getMe", {});
+    const photos = await this.call<{ total_count: number }>("getUserProfilePhotos", { user_id: me.id, limit: 1 });
+    if (photos.total_count > 0) return "kept";
+    const form = new FormData();
+    form.append("photo", JSON.stringify({ type: "static", photo: "attach://avatar" }));
+    form.append("avatar", new Blob([Uint8Array.from(png)], { type: "image/png" }), "ox.png");
+    const response = await this.fetchImpl(`https://api.telegram.org/bot${this.token}/setMyProfilePhoto`, { method: "POST", body: form });
+    const payload = (await response.json()) as ApiResult<boolean>;
+    if (!payload.ok) throw new TelegramError(`Telegram refused setMyProfilePhoto: ${payload.description ?? response.status}`);
+    return "set";
+  }
+
   /** Confirms the token works, and returns the bot's @name. */
   async whoAmI(): Promise<string> {
     const me = await this.call<{ username?: string }>("getMe", {});

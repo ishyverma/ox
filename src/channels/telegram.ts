@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 /** Telegram as a channel: long polling in, sendMessage out, one owner. */
 import { Telegram } from "../telegram.js";
 import { pause, type Channel, type Message } from "./channel.js";
@@ -15,7 +16,15 @@ export class TelegramChannel implements Channel {
   }
 
   async connect(): Promise<string> {
-    return `@${await this.api.whoAmI()}`;
+    const name = `@${await this.api.whoAmI()}`;
+    // The ox face on a bot that has none. Cosmetic: never stop ox over it.
+    await readFile(new URL("../../site/brand/ox-avatar.png", import.meta.url))
+      .then((png) => this.api.ensurePhoto(png))
+      .then((done) => {
+        if (done === "set") console.log(`  gave ${name} the ox picture`);
+      })
+      .catch(() => {});
+    return name;
   }
 
   async listen(onMessage: (message: Message) => Promise<void>, signal: AbortSignal): Promise<void> {

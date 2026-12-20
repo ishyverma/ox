@@ -83,7 +83,10 @@ ol { color: #9a978f; padding-left: 18px; margin: 0 0 22px; } li { margin: 4px 0;
 .repos li:first-child { border-top: 0; }
 .mark { width: 44px; height: 44px; border-radius: 12px; background: #19191c; display: grid; place-items: center; }
 .mark svg { width: 26px; height: 26px; }
-small { color: #6e6c67; }
+small { color: #8a877f; }
+.face { display: flex; gap: 12px; align-items: flex-start; margin: 26px 0 12px; padding-top: 20px; border-top: 1px solid #232326; }
+.face img { border-radius: 50%; flex: none; }
+.face p { margin: 0; }
 </style></head><body><main>
 <div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ecebe8" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg></div>
 ${body}
@@ -161,7 +164,9 @@ export async function connectRoute(
         `<h1>${done ? "Connected. ox can start working." : "GitHub is connected"}</h1>
 <p>ox works as <b>${esc(app.app!.slug)}[bot]</b> in ${names.length === 1 ? "this repository" : `these ${names.length} repositories`}. Message it, or write <b>/ox</b> in a comment on GitHub.</p>
 <ul class="repos">${names.map((n) => `<li>${esc(n)}</li>`).join("") || "<li>None yet</li>"}</ul>
-<div class="row"><a class="btn" href="/">Open the dashboard</a><a class="btn ghost" href="https://github.com/settings/installations/${app.app!.installationId}">Change repositories</a></div>`,
+<div class="row"><a class="btn" href="/">Open the dashboard</a><a class="btn ghost" href="https://github.com/settings/installations/${app.app!.installationId}">Change repositories</a></div>
+<div class="face"><img src="/brand/ox-avatar.png" alt="" width="44" height="44"><p><b>Give the bot its face.</b> GitHub only takes an app's picture as an upload on its settings page, so this is the one step ox can't do for you.</p></div>
+<div class="row"><a class="btn ghost" href="/brand/ox-avatar.png" download="ox-avatar.png">Download the picture</a><a class="btn ghost" href="https://github.com/settings/apps/${esc(app.app!.slug)}#display-information" target="_blank" rel="noreferrer">Upload it on GitHub</a></div>`,
       ),
     };
   }

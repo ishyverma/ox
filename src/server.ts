@@ -54,6 +54,13 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   }
 
   // The landing page's fonts, so the dashboard looks the same without a CDN.
+  if (url.pathname === "/brand/ox-avatar.png") {
+    avatar ??= readFile(new URL("../site/brand/ox-avatar.png", import.meta.url)).catch(() => Buffer.alloc(0));
+    response.writeHead(200, { "content-type": "image/png", "cache-control": "max-age=86400" });
+    response.end(await avatar);
+    return;
+  }
+
   if (url.pathname === "/fonts/figtree.woff2") {
     woff ??= readFile(new URL("../site/fonts/figtree.woff2", import.meta.url)).catch(() => Buffer.alloc(0));
     response.writeHead(200, { "content-type": "font/woff2", "cache-control": "max-age=31536000, immutable" });
@@ -186,6 +193,7 @@ async function route(services: Services, request: IncomingMessage, response: Ser
 }
 
 let woff: Promise<Buffer> | undefined;
+let avatar: Promise<Buffer> | undefined;
 let fonts: Promise<string> | undefined;
 
 function countClosed(services: Services, repo?: string): number {
