@@ -12,6 +12,7 @@ import type { GitHub } from "./github.js";
 import type { Episode, Episodes } from "./memory/episodes.js";
 import type { MemoryStore } from "./memory/store.js";
 import { usd } from "./cost.js";
+import { live } from "./live.js";
 import { SYSTEM_PROMPT } from "./prompt.js";
 
 export interface Services {
@@ -35,7 +36,13 @@ export async function runTask(
   repo: string,
   task: string,
   progress: Progress,
-  options: { followUp?: Episode } = {},
+  options: {
+    followUp?: Episode;
+    /** The conversation this message belongs to; a new one starts when absent. */
+    conversation?: Episode;
+    /** A pull request the owner pointed at (a comment on it on GitHub): work on its branch. */
+    pullRequest?: { number: number; url: string; branch: string };
+  } = {},
 ): Promise<Outcome> {
   const { client, github, episodes, memories, config } = services;
   const url = config.repos[repo];
@@ -52,7 +59,8 @@ export async function runTask(
     };
   }
 
-  const episode = episodes.start(repo, task);
+  const episode = episodes.start(repo, task, "task", options.conversation?.conversationId);
+  live.begin(episode.id);
   progress.started?.(episode.id);
 
   // What ox already knows, chosen before the model sees anything, and recorded
@@ -70,11 +78,26 @@ export async function runTask(
       earlier?.status === "shipped" && earlier.prNumber !== undefined
         ? await github.openBranch(slug, earlier.prNumber).catch(() => undefined)
         : undefined;
-    const followUp = branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : undefined;
+    const followUp =
+      branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : options.pullRequest;
     if (followUp) progress.note(`following up #${followUp.number} on ${followUp.branch}`);
     const ref = followUp?.branch ?? (await github.defaultBranch(slug));
-    const input: RunInput = { repo, slug, ref, task, episodeId: episode.id, recalled, corrections, ...(followUp ? { followUp } : {}) };
-    const { result, inputTokens, outputTokens, costUsd } =
+    const resume = options.conversation?.sessionId;
+    const input: RunInput = {
+      repo,
+      slug,
+      ref,
+      task,
+      episodeId: episode.id,
+      recalled,
+      corrections,
+      conversationId: episode.conversationId,
+      ...(resume ? { resume } : {}),
+      ...(followUp ? { followUp } : {}),
+    };
+    const said = progress.say;
+    progress = { ...progress, say: async (text) => { live.stream(episode.id, "say", `${text}\n\n`); await said(text); } };
+    const { result, inputTokens, outputTokens, costUsd, sessionId } =
       config.engine === "claude-code"
         ? await runClaudeCode(github, memories, input, progress, {
             slug,
@@ -83,6 +106,9 @@ export async function runTask(
             ...(config.claudeModel ? { model: config.claudeModel } : {}),
           })
         : await runAgent(client, github, memories, input, progress, SYSTEM_PROMPT);
+    if (sessionId) episodes.setSession(episode.id, sessionId);
+    const trace = live.end(episode.id);
+    if (trace) episodes.setTrace(episode.id, trace);
 
     switch (result.kind) {
       case "shipped":
@@ -108,6 +134,8 @@ export async function runTask(
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
+    const trace = live.end(episode.id);
+    if (trace) episodes.setTrace(episode.id, trace);
     episodes.finish(episode.id, { status: "failed", error: detail });
     return { episodeId: episode.id, reply: `That didn't work: ${detail}` };
   }

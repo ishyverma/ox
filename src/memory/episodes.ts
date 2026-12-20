@@ -24,6 +24,10 @@ export interface Episode {
   startedAt: string;
   endedAt?: string;
   verdict?: Verdict;
+  /** The task that opened this conversation: every message of one chat thread shares it. */
+  conversationId: string;
+  /** Claude Code's session, so the next message in the conversation picks up where this left off. */
+  sessionId?: string;
 }
 
 interface Row {
@@ -43,6 +47,8 @@ interface Row {
   started_at: string;
   ended_at: string | null;
   verdict?: Verdict | null;
+  conversation_id?: string | null;
+  session_id?: string | null;
 }
 
 const toEpisode = (row: Row): Episode => ({
@@ -62,6 +68,8 @@ const toEpisode = (row: Row): Episode => ({
   startedAt: row.started_at,
   ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
   ...(row.verdict === null || row.verdict === undefined ? {} : { verdict: row.verdict }),
+  conversationId: row.conversation_id ?? row.id,
+  ...(row.session_id ? { sessionId: row.session_id } : {}),
 });
 
 export interface Week {
@@ -81,13 +89,56 @@ export interface Week {
 export class Episodes {
   constructor(private readonly db: Db) {}
 
-  start(repo: string, request: string, kind: EpisodeKind = "task"): Episode {
+  start(repo: string, request: string, kind: EpisodeKind = "task", conversationId?: string): Episode {
     const id = newId("ep");
     const at = now();
+    const conversation = conversationId ?? id;
     this.db
-      .prepare("INSERT INTO episodes (id, kind, repo, request, status, started_at) VALUES (?, ?, ?, ?, 'running', ?)")
-      .run(id, kind, repo, request, at);
-    return { id, kind, repo, request, status: "running", inputTokens: 0, outputTokens: 0, costUsd: 0, startedAt: at };
+      .prepare("INSERT INTO episodes (id, kind, repo, request, status, started_at, conversation_id) VALUES (?, ?, ?, ?, 'running', ?, ?)")
+      .run(id, kind, repo, request, at, conversation);
+    return { id, kind, repo, request, status: "running", inputTokens: 0, outputTokens: 0, costUsd: 0, startedAt: at, conversationId: conversation };
+  }
+
+  /** Claude Code's session for this task, for the next message to resume. */
+  setSession(id: string, sessionId: string): void {
+    this.db.prepare("UPDATE episodes SET session_id = ? WHERE id = ?").run(sessionId, id);
+  }
+
+  /** What the task thought, said and did on the way, as JSON, for the dashboard. */
+  setTrace(id: string, trace: unknown): void {
+    this.db.prepare("UPDATE episodes SET trace = ? WHERE id = ?").run(JSON.stringify(trace), id);
+  }
+
+  trace(id: string): unknown {
+    const row = this.db.prepare("SELECT trace FROM episodes WHERE id = ?").get(id) as { trace: string | null } | undefined;
+    if (!row?.trace) return undefined;
+    try {
+      return JSON.parse(row.trace) as unknown;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Every task in a conversation, oldest first. */
+  conversation(conversationId: string): Episode[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.*, o.verdict AS verdict FROM episodes e LEFT JOIN outcomes o ON o.episode_id = e.id
+          WHERE e.conversation_id = ? OR (e.conversation_id IS NULL AND e.id = ?) ORDER BY e.started_at ASC, e.rowid ASC`,
+      )
+      .all(conversationId, conversationId) as unknown as Row[];
+    return rows.map(toEpisode);
+  }
+
+  /** The newest task tied to a chat, whatever message it came from. */
+  latestInChat(channel: string, chat: string): Episode | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT e.id AS id FROM threads t JOIN episodes e ON e.id = t.episode_id
+          WHERE t.channel = ? AND t.chat = ? ORDER BY e.started_at DESC, e.rowid DESC LIMIT 1`,
+      )
+      .get(channel, chat) as { id: string } | undefined;
+    return row ? this.get(row.id) : undefined;
   }
 
   finish(

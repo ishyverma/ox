@@ -22,6 +22,10 @@ export interface Progress {
   note(line: string): void;
   /** Told the task's id as soon as it exists, so replies can be tied to it. */
   started?(episodeId: string): void;
+  /** What it is doing now, as a short line for people: "Reading cron.ts", "Running the tests". */
+  activity?(line: string): void;
+  /** The gist of what it just concluded, one sentence: "The count is pluralised by hand." */
+  thought?(sentence: string): void;
 }
 
 export type Result =
@@ -44,6 +48,10 @@ export interface RunInput {
   followUp?: { number: number; url: string; branch: string };
   /** Earlier turns, when the owner is replying to a task already under way. */
   history?: Anthropic.MessageParam[];
+  /** The conversation this task belongs to: the claude-code engine keeps one working copy per conversation. */
+  conversationId?: string;
+  /** Claude Code's session from the previous message in this conversation, to resume. */
+  resume?: string;
 }
 
 export interface RunOutput {
@@ -53,6 +61,8 @@ export interface RunOutput {
   outputTokens: number;
   /** Dollars, with cache reads and writes priced at their own rates. */
   costUsd: number;
+  /** Claude Code's session id, when that engine ran it. */
+  sessionId?: string;
 }
 
 /** What ox knows, put in front of the model before it starts. */

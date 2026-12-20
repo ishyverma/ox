@@ -134,6 +134,15 @@ export const MIGRATIONS: readonly { version: number; why: string; sql: string }[
           );
           CREATE INDEX IF NOT EXISTS threads_episode ON threads (episode_id);`,
   },
+  {
+    version: 5,
+    why: "keep a chat's messages together as one conversation, resume Claude Code's session, and keep each task's trace for the dashboard",
+    sql: `ALTER TABLE episodes ADD COLUMN conversation_id TEXT;
+          ALTER TABLE episodes ADD COLUMN session_id TEXT;
+          ALTER TABLE episodes ADD COLUMN trace TEXT;
+          UPDATE episodes SET conversation_id = id WHERE conversation_id IS NULL;
+          CREATE INDEX IF NOT EXISTS episodes_conversation ON episodes (conversation_id, started_at);`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.reduce((latest, step) => Math.max(latest, step.version), 1);

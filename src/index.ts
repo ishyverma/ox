@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Channel, Message } from "./channels/channel.js";
 import { DiscordChannel } from "./channels/discord.js";
+import { GitHubChannel } from "./channels/github.js";
 import { SlackChannel } from "./channels/slack.js";
 import { TelegramChannel } from "./channels/telegram.js";
 import { WhatsAppChannel } from "./channels/whatsapp.js";
@@ -25,15 +26,20 @@ import { parseMessage, titleOf } from "./parse.js";
 import { Queue } from "./queue.js";
 import { continuation, runTask, startOfToday, type Services } from "./run.js";
 import { serve } from "./server.js";
+import { StatusMessage } from "./status.js";
+import { plain } from "./text.js";
+import type { Episode } from "./memory/episodes.js";
 
 const HELP = `Send me a task and I'll open a pull request.
 
   the cron error says "1 parts" instead of "1 part"
   dply: bump the pnpm version in CI
 
-Reply to any of my messages to carry on that task.
+Keep talking and I keep the context: messages in the same chat are one conversation.
+Send /new to start a fresh one.
 Commands start with / or, in Slack, with !
 
+  /new       start a new conversation
   /repos     repositories I can work in
   /status    what I'm doing, and what it has cost
   /memory    what I've learned
@@ -47,6 +53,7 @@ export function channelsFor(config: Config): Channel[] {
   if (config.discord) channels.push(new DiscordChannel(config.discord.token, config.discord.ownerId));
   if (config.slack) channels.push(new SlackChannel(config.slack.botToken, config.slack.appToken, config.slack.ownerId));
   if (config.whatsapp) channels.push(new WhatsAppChannel(config.whatsapp));
+  if (config.githubComments) channels.push(new GitHubChannel(config.githubToken, config.repos));
   return channels;
 }
 
@@ -62,7 +69,13 @@ async function main(): Promise<void> {
 
   const db = openDb(config.dbPath);
   const github = new GitHub(config.githubToken);
-  const services: Services = { client: new Anthropic(), github, episodes: new Episodes(db), memories: new MemoryStore(db), config };
+  const services: Services = {
+    client: new Anthropic(),
+    github,
+    episodes: new Episodes(db),
+    memories: new MemoryStore(db),
+    config,
+  };
   const orphans = services.episodes.reapOrphans();
   if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
 
@@ -128,12 +141,26 @@ interface Deps {
   config: Config;
 }
 
+/** How long a chat's last task stays the context for the next message. */
+const CONVERSATION_MS = 60 * 60_000;
+/** Chats whose next message starts a new conversation (after /new). */
+const fresh = new Set<string>();
+/** Tasks from one chat run one after another, so each sees what the last one did. */
+const chains = new Map<string, Promise<unknown>>();
+
 async function handle(deps: Deps, channel: Channel, message: Message): Promise<void> {
   const { services, queue, config } = deps;
-  const reply = (text: string) => channel.send(message.chat, text, message.id);
+  const chatKey = `${channel.name}:${message.chat}`;
+  const out = (text: string) => (channel.markdown ? text : plain(text));
+  const reply = (text: string) => channel.send(message.chat, out(text), message.id);
   const parsed = parseMessage(message.text, Object.keys(config.repos));
 
   if (parsed.kind === "command") {
+    if (parsed.command === "new") {
+      fresh.add(chatKey);
+      await reply("Starting fresh. Your next message begins a new conversation.");
+      return;
+    }
     await command(deps, reply, parsed.command ?? "", parsed.text);
     return;
   }
@@ -142,42 +169,96 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
     return;
   }
 
-  // A reply to anything ox sent, or to the message that started a task,
-  // continues that task instead of starting a new one from nothing.
-  const earlier = message.replyTo ? services.episodes.byMessage(channel.name, message.chat, message.replyTo) : undefined;
-  const repo = parsed.repo ?? earlier?.repo ?? config.defaultRepo;
+  // The conversation this message belongs to: the task it replies to, or else
+  // the chat's last task if it was recent (or is still running), unless /new.
+  const replied = message.replyTo ? services.episodes.byMessage(channel.name, message.chat, message.replyTo) : undefined;
+  const latest = replied || fresh.has(chatKey) ? undefined : services.episodes.latestInChat(channel.name, message.chat);
+  const recent = latest && (latest.status === "running" || Date.now() - Date.parse(latest.endedAt ?? latest.startedAt) < CONVERSATION_MS);
+  const continues = replied ?? (recent ? latest : undefined);
+  const pending = chains.has(chatKey);
+  fresh.delete(chatKey);
+
+  const repo = parsed.repo ?? continues?.repo ?? config.defaultRepo;
   if (!repo) {
     await reply(`Which repository? Put its name first.\n\n${Object.keys(config.repos).join(", ")}`);
     return;
   }
-  const task = earlier ? continuation(earlier, parsed.text) : parsed.text;
 
+  const previous = chains.get(chatKey) ?? Promise.resolve();
+  let settle!: () => void;
+  const done = new Promise<void>((resolve) => (settle = resolve));
   const accepted = queue.add({
-    key: `${channel.name}:${message.chat}:${message.id}`,
+    key: `${chatKey}:${message.id}`,
     run: async () => {
-      await channel.busy(message.chat);
-      let episodeId: string | undefined;
-      const link = (id: string) => {
-        if (episodeId) services.episodes.link(channel.name, message.chat, id, episodeId);
-      };
-      let anchor = message.id;
-      const outcome = await runTask(services, repo, task, {
-        started: (id) => {
-          episodeId = id;
-          link(message.id);
-        },
-        say: async (text) => {
-          anchor = await channel.send(message.chat, text, anchor === message.id || channel.threaded ? message.id : undefined);
-          link(anchor);
-        },
-        note: (line) => console.log(`  [${repo}] ${line}`),
-      }, earlier ? { followUp: earlier } : {});
-      if (outcome.reply) link(await channel.send(message.chat, outcome.reply, anchor));
+      try {
+        await previous;
+        // Decided now, not when the message arrived: the task before may have just finished.
+        let earlier: Episode | undefined;
+        if (continues) earlier = services.episodes.conversation(continues.conversationId).at(-1) ?? continues;
+        else if (pending) earlier = services.episodes.latestInChat(channel.name, message.chat);
+        const resumable = earlier?.sessionId && config.engine === "claude-code";
+        const task = earlier && !resumable ? continuation(earlier, parsed.text) : parsed.text;
+
+        await channel.busy(message.chat);
+        let episodeId: string | undefined;
+        const sentIds: string[] = [];
+        const link = (id: string) => {
+          if (episodeId) services.episodes.link(channel.name, message.chat, id, episodeId);
+          else sentIds.push(id);
+        };
+        const status = new StatusMessage(channel, message.chat, message.id, link);
+        status.start();
+        const outcome = await runTask(
+          services,
+          repo,
+          task,
+          {
+            started: (id) => {
+              episodeId = id;
+              link(message.id);
+              for (const sent of sentIds.splice(0)) link(sent);
+            },
+            say: async () => {
+              // The API engine's running commentary goes to the status, not as messages.
+            },
+            note: (line) => console.log(`  [${repo}] ${line}`),
+            activity: (line) => status.step(line),
+            thought: (sentence) => status.think(sentence),
+          },
+          {
+            ...(earlier ? { followUp: earlier, conversation: earlier } : {}),
+            ...(message.pullRequest ? { pullRequest: message.pullRequest } : {}),
+          },
+        );
+        const finished = outcome.episodeId ? services.episodes.get(outcome.episodeId) : undefined;
+        await status.finish(finished?.status !== "failed");
+        link(await channel.send(message.chat, out(finalWords(finished, outcome.reply)), message.id));
+      } finally {
+        settle();
+      }
     },
   });
   if (!accepted) return;
-  console.log(`[${channel.name} → ${repo}]${earlier ? " (continuing)" : ""} ${titleOf(parsed.text)}`);
-  if (queue.busy > config.concurrency) await reply(`Queued — ${config.concurrency} already running.`);
+  chains.set(chatKey, done);
+  void done.then(() => {
+    if (chains.get(chatKey) === done) chains.delete(chatKey);
+  });
+  console.log(`[${channel.name} → ${repo}]${continues || pending ? " (same conversation)" : ""} ${titleOf(parsed.text)}`);
+  if (pending) await reply("Got it. I'll do this right after the one I'm on.");
+}
+
+/** The last message of a task, the way a colleague would say it. */
+function finalWords(episode: Episode | undefined, fallback: string): string {
+  if (!episode) return fallback;
+  const summary = episode.summary?.trim();
+  switch (episode.status) {
+    case "shipped":
+      return `${summary ? `${summary}\n\n` : "Opened a pull request.\n\n"}${episode.prUrl ?? ""}`.trim();
+    case "failed":
+      return `That didn't work: ${episode.error ?? "something went wrong"}.`;
+    default:
+      return summary || fallback || "Done.";
+  }
 }
 
 async function command(deps: Deps, reply: (text: string) => Promise<string>, name: string, rest: string): Promise<void> {
