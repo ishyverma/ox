@@ -34,6 +34,7 @@ export const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ox</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/font.css">
 <style>
 :root {
@@ -43,6 +44,7 @@ export const PAGE = `<!doctype html>
   color-scheme: dark;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: "Figtree", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -57,7 +59,8 @@ svg { display: block; }
 /* Top bar */
 .bar { background: var(--paper); color: var(--ink); display: flex; align-items: center; gap: 22px; padding: 0 18px; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 9px; text-decoration: none; }
-.brand pre { margin: 0; font: 700 8.5px/8.5px var(--mono); color: var(--mute); }
+.brand svg { width: 32px; height: 32px; border-radius: 9px; transition: transform .16s var(--ease-out); }
+.brand:active svg { transform: scale(.94); }
 .brand b { font: 700 20px/1 var(--sans); letter-spacing: -.03em; }
 .demo { border: 1px dashed #4a4a4f; color: var(--mute); border-radius: 8px; padding: 3px 9px; font: 500 12px/1.3 var(--mono); }
 .figs { display: flex; gap: 26px; margin-left: auto; align-items: center; }
@@ -66,10 +69,13 @@ svg { display: block; }
 .fig b { font: 650 20px/1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .spend { width: 150px; }
 .spend i { display: block; height: 6px; border-radius: 3px; background: var(--soft); margin-top: 6px; overflow: hidden; }
-.spend i em { display: block; height: 100%; background: var(--ink); }
+.spend i em { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform .9s var(--ease-out); }
 
 /* Three panes */
 .app { display: grid; grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1.08fr); gap: 10px; padding: 10px; min-height: 0; }
+.pane { animation: pane .5s var(--ease-out) both; }
+.pane:nth-child(2) { animation-delay: 70ms; } .pane:nth-child(3) { animation-delay: 140ms; }
+@keyframes pane { from { opacity: 0; transform: translateY(8px); filter: blur(4px); } }
 .pane { background: var(--raise); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
 .top { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 54px; flex: none; }
 .grow { flex: 1; }
@@ -82,17 +88,28 @@ svg { display: block; }
 
 .herd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 10px 4px; }
 .herd button { all: unset; cursor: pointer; text-align: center; padding: 8px 4px 7px; border-radius: 12px; font-size: 13px; color: var(--mute); transition: background-color .15s ease-out; }
-.herd button:hover { background: #161619; }
+.herd svg { transition: transform .2s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .herd button:hover { background: #161619; } .herd button:hover svg { transform: translateY(-2px); } }
+.herd button:active { transform: scale(.97); }
+.herd button { transition: background-color .15s ease-out, transform .16s var(--ease-out); }
 .herd button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 650; }
 .herd svg { width: 52px; height: 52px; margin: 0 auto 4px; border-radius: 12px; background: var(--tile, #19191c); padding: 4px; }
 .herd small { display: block; font-size: 11.5px; color: var(--mute); font-weight: 500; }
 
 .filters { display: flex; gap: 6px; padding: 0 14px 8px; flex-wrap: wrap; }
 .filters button { all: unset; cursor: pointer; padding: 3px 9px; border-radius: 7px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 550; color: var(--mute); }
+.filters button { transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .16s var(--ease-out); }
+.filters button:active { transform: scale(.96); }
 .filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.list { position: relative; }
+.sel { position: absolute; left: 0; right: 0; top: 0; height: 0; background: var(--soft); box-shadow: inset 3px 0 0 var(--ink); opacity: 0; pointer-events: none;
+  transition: transform .24s var(--ease-out), height .24s var(--ease-out), opacity .15s ease; }
+.sel.instant { transition: none; }
+.task.enter { animation: rise .3s var(--ease-out) both; }
+.task { position: relative; z-index: 1; }
 .task { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; width: 100%; padding: 10px 16px; border-top: 1px solid var(--line); transition: background-color .12s ease-out; }
-.task:hover { background: #151518; }
-.task[aria-current="true"] { background: var(--soft); box-shadow: inset 3px 0 0 var(--ink); }
+@media (hover: hover) and (pointer: fine) { .task:hover { background: rgba(255,255,255,.025); } }
+.task { position: relative; z-index: 1; }
 .task b { font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task i { font-style: normal; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .task .meta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--mute); }
@@ -107,7 +124,9 @@ svg { display: block; }
 .tab { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: var(--soft); font-weight: 650; }
 .tab svg { width: 20px; height: 20px; border-radius: 5px; background: #222225; }
 .ghost { all: unset; cursor: pointer; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); white-space: nowrap; text-decoration: none; }
-.ghost:hover { background: var(--soft); }
+.ghost { transition: background-color .15s ease, transform .16s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .ghost:hover { background: var(--soft); } }
+.ghost:active, .primary:active:not([aria-disabled="true"]), .pills button:active { transform: scale(.97); }
 .thread { padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
 .msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.me { align-self: flex-end; background: var(--ink); color: var(--paper); border-bottom-right-radius: 5px; }
@@ -119,7 +138,10 @@ svg { display: block; }
 .steps { display: grid; gap: 6px; padding-left: 40px; font-size: 13.5px; color: var(--mute); }
 .steps b { color: var(--ink); font-weight: 600; }
 .prchip { align-self: flex-start; margin-left: 40px; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 650; text-decoration: none; }
-.prchip:hover { text-decoration: underline; }
+.prchip { transition: background-color .15s ease, transform .16s var(--ease-out); }
+.prchip .go { display: inline-block; transition: transform .2s var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .prchip:hover { background: #242428; } .prchip:hover .go { transform: translateX(3px); } }
+.prchip:active { transform: scale(.98); }
 .prchip svg { width: 16px; height: 16px; }
 .diff { margin: 0 0 0 40px; border: 1px solid #333337; border-radius: 10px; background: var(--paper); padding: 12px 14px; font: 400 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; color: #c9c7c2; }
 .grade { margin-left: 40px; align-self: flex-start; border: 2px solid currentColor; border-radius: 8px; padding: 6px 10px; font: 600 13px/1.3 var(--mono); }
@@ -131,13 +153,25 @@ svg { display: block; }
 .shimmer { background: linear-gradient(100deg, #6f6d68 0%, #6f6d68 35%, #f6f5f1 48%, #6f6d68 62%, #6f6d68 100%); background-size: 250% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: sweep 1.9s linear infinite; }
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
-.in { animation: rise .22s cubic-bezier(0.23, 1, 0.32, 1) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+.in { animation: rise .3s var(--ease-out) both; }
+.msg.me.in { transform-origin: 100% 100%; animation-name: bubble; }
+.who.in { transform-origin: 0 100%; animation-name: bubble; }
+.grade.in { animation-name: stamp; animation-duration: .36s; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } }
+@keyframes bubble { from { opacity: 0; transform: translateY(6px) scale(.96); filter: blur(2px); } }
+@keyframes stamp { from { opacity: 0; transform: scale(1.08) rotate(-1.5deg); filter: blur(2px); } }
+.dot-live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); margin-right: 6px; vertical-align: 1px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .25; transform: scale(.8); } }
 
 /* Detail */
-.pills { display: flex; gap: 6px; }
-.pills button { all: unset; cursor: pointer; padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line); font-weight: 600; font-size: 13.5px; }
-.pills button[aria-selected="true"] { background: var(--soft); border-color: #3a3a3f; }
+.pills { position: relative; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--paper); border: 1px solid var(--line); }
+.pills button { all: unset; position: relative; z-index: 1; cursor: pointer; padding: 5px 12px; border-radius: 8px; font-weight: 600; font-size: 13.5px; color: var(--mute); transition: color .2s ease, transform .16s var(--ease-out); }
+.pills button[aria-selected="true"] { color: var(--ink); }
+.pill-sel { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 8px; background: #222226; box-shadow: inset 0 0 0 1px #34343a, 0 2px 6px -2px rgba(0,0,0,.6);
+  transition: transform .26s var(--ease-out), width .26s var(--ease-out); }
+.pill-sel.instant { transition: none; }
+.detail.enter { animation: rise .24s var(--ease-out) both; }
+.primary { transition: transform .16s var(--ease-out), background-color .15s ease; }
 .primary { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--paper); font-weight: 650; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
 .primary[aria-disabled="true"] { background: #2a2a2e; color: var(--faint); cursor: default; }
 .detail { padding: 20px 22px 28px; }
@@ -153,7 +187,12 @@ svg { display: block; }
 .h3 small { color: var(--mute); font-weight: 500; font-size: 13px; }
 .empty { color: var(--faint); font-size: 13.5px; padding: 6px 0; }
 
-.note { border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; margin-bottom: 8px; }
+.note { border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; margin-bottom: 8px; transition: border-color .15s ease, background-color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .note:hover { border-color: #34343a; background: rgba(255,255,255,.015); } }
+.note.in { animation-name: rise; }
+.fill .meter i.up, .fill .meter i.down { animation: cell .32s var(--ease-out) both; }
+@keyframes cell { from { opacity: 0; transform: scale(.6); } }
+.facts.in > * { animation: rise .3s var(--ease-out) both; }
 .note .row1 { display: flex; gap: 8px; align-items: baseline; }
 .note .k { font: 500 11.5px/1 var(--mono); color: var(--mute); }
 .note .s { font-weight: 650; }
@@ -181,6 +220,10 @@ svg { display: block; }
 .tile b { display: block; font-size: 44px; margin: 6px 0 4px; }
 .tile small { font-size: 12.5px; color: var(--faint); }
 .chart svg { width: 100%; height: auto; overflow: visible; }
+.chart rect.grow { transform-box: fill-box; transform-origin: 50% 100%; animation: grow .55s var(--ease-out) both; }
+@keyframes grow { from { transform: scaleY(0); } }
+.tile { transition: background-color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .tile:hover { background: rgba(255,255,255,.02); } }
 .chart text { font: 400 11px var(--mono); fill: var(--faint); }
 .key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--mute); margin-top: 6px; }
 .key i { display: inline-block; width: 11px; height: 11px; border: 1px solid #3a3a3f; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
@@ -200,7 +243,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
   .figs { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .in { animation: none; }
+  .in, .pane, .task.enter, .detail.enter, .chart rect.grow, .fill .meter i, .facts.in > *, .dot-live { animation: none !important; }
   .shimmer { animation: none; background: none; color: var(--ink) !important; }
   * { transition: none !important; }
 }
@@ -209,6 +252,40 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   ${OX_SYMBOL}
+  <symbol id="logo" viewBox="0 0 100 100">
+    <defs>
+      <linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b30"/><stop offset="1" stop-color="#0e0e10"/></linearGradient>
+      <linearGradient id="lg-lane" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f3ef" stop-opacity=".95"/><stop offset=".55" stop-color="#b9b8b3" stop-opacity=".5"/><stop offset="1" stop-color="#8f8e8a" stop-opacity="0"/></linearGradient>
+      <radialGradient id="lg-head" cx=".42" cy=".28" r=".85"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#ececee"/><stop offset="1" stop-color="#a3a3a9"/></radialGradient>
+      <linearGradient id="lg-horn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b4b4b9"/></linearGradient>
+      <radialGradient id="lg-muz" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfcfd3"/></radialGradient>
+      <clipPath id="lg-clip"><rect width="100" height="100" rx="23"/></clipPath>
+    </defs>
+    <rect width="100" height="100" rx="23" fill="url(#lg-bg)"/>
+    <g clip-path="url(#lg-clip)">
+      <g fill="none" stroke="#38383e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-4 22c10-2 14 6 16 14s6 12 12 4 2-22 8-30"/>
+        <path d="M64 -4c2 12 10 18 22 16s14 4 18 10"/>
+        <path d="M-4 74c10-4 18 2 20 12s0 14 4 20"/>
+        <path d="M104 64c-10 2-16 10-14 20s8 14 6 22"/>
+        <path d="M82 30l-8 18"/>
+      </g>
+      <rect x="41" y="-4" width="18" height="58" fill="url(#lg-lane)"/>
+      <ellipse cx="50" cy="86" rx="20" ry="4.5" fill="#000" opacity=".55"/>
+      <path d="M37 46c-9 1-15-5-14-14 3 6 8 9 15 8z" fill="url(#lg-horn)"/>
+      <path d="M63 46c9 1 15-5 14-14-3 6-8 9-15 8z" fill="url(#lg-horn)"/>
+      <ellipse cx="31" cy="54" rx="7.5" ry="3.6" transform="rotate(-18 31 54)" fill="#c4c4c9"/>
+      <ellipse cx="69" cy="54" rx="7.5" ry="3.6" transform="rotate(18 69 54)" fill="#c4c4c9"/>
+      <path d="M37 45c7-5 19-5 26 0 4 8 3 19-1 27-3 7-21 7-24 0-4-8-5-19-1-27z" fill="url(#lg-head)"/>
+      <path d="M44 44c3-2 9-2 12 0-2 3-10 3-12 0z" fill="#fff" opacity=".9"/>
+      <ellipse cx="50" cy="73" rx="12.5" ry="7.5" fill="url(#lg-muz)"/>
+      <ellipse cx="45.2" cy="73.6" rx="1.9" ry="2.6" fill="#232327"/>
+      <ellipse cx="54.8" cy="73.6" rx="1.9" ry="2.6" fill="#232327"/>
+      <circle cx="43" cy="57" r="2.6" fill="#141416"/><circle cx="57" cy="57" r="2.6" fill="#141416"/>
+      <circle cx="43.8" cy="56.2" r=".8" fill="#fff"/><circle cx="57.8" cy="56.2" r=".8" fill="#fff"/>
+    </g>
+    <rect x=".75" y=".75" width="98.5" height="98.5" rx="22.3" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>
+  </symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></symbol>
   <symbol id="i-pr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/><path d="M6.5 7.8v8.4M17.5 16.2V10a3 3 0 0 0-3-3h-4m0 0 2.3-2.3M10.5 7l2.3 2.3"/></g></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></symbol>
@@ -216,8 +293,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 </svg>
 
 <header class="bar">
-  <a class="brand" href="/" aria-label="ox, dashboard"><pre aria-hidden="true">^__^
-(oo)</pre><b>ox</b></a>
+  <a class="brand" href="/" aria-label="ox, dashboard"><svg aria-hidden="true"><use href="#logo"/></svg><b>ox</b></a>
   <span class="demo" id="demo" hidden>Demo data: invented, to show the memory working</span>
   <div class="figs">
     <div class="fig"><span>merged</span><b id="f-rate">–</b></div>
@@ -241,7 +317,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
         <button type="button" data-f="bad" aria-pressed="false">Closed</button>
         <button type="button" data-f="quiet" aria-pressed="false">Asked</button>
       </div>
-      <div id="tasks" role="list"></div>
+      <div class="list"><div class="sel" id="sel" aria-hidden="true"></div><div id="tasks" role="list"></div></div>
     </div>
     <div class="hint"><kbd>j</kbd> <kbd>k</kbd> to move · <kbd>/</kbd> to search</div>
   </aside>
@@ -255,7 +331,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 
   <section class="pane" aria-label="Details">
     <div class="top">
-      <div class="pills" role="tablist">
+      <div class="pills" role="tablist"><span class="pill-sel" id="pill-sel" aria-hidden="true"></span>
         <button type="button" role="tab" id="t-task" aria-selected="true" aria-controls="p-task">Task</button>
         <button type="button" role="tab" id="t-memory" aria-selected="false" aria-controls="p-memory">Memory</button>
         <button type="button" role="tab" id="t-curve" aria-selected="false" aria-controls="p-curve">Progress</button>
@@ -285,6 +361,45 @@ var OX = function (style) { return '<svg aria-hidden="true"' + (style ? ' style=
 var TILES = [["#1d1d20", "#8d8b86"], ["#1d1d20", "#b3b1ab"], ["#1d1d20", "#6e6c67"], ["#1d1d20", "#cfcdc8"], ["#1d1d20", "#5a5955"]];
 var NL = String.fromCharCode(10);
 var CHANNELS = { telegram: "Telegram", discord: "Discord", slack: "Slack", whatsapp: "WhatsApp" };
+var REDUCE = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Numbers move to their new value instead of swapping: a quick ease-out count.
+function tween(el, to, fmt, dur) {
+  var from = parseFloat(el.getAttribute("data-v"));
+  el.setAttribute("data-v", String(to));
+  if (REDUCE || from === to) { el.textContent = fmt(to); return; }
+  if (isNaN(from)) from = 0;
+  var t0 = performance.now(); dur = dur || 700;
+  (function step(now) {
+    var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+    el.textContent = fmt(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  })(t0);
+}
+// Children come in one after another, quickly; nothing waits on them.
+function stagger(list, cls, step, max) {
+  if (REDUCE) return;
+  Array.prototype.forEach.call(list, function (el, i) {
+    el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+    el.style.animationDelay = Math.min(i * step, max || 400) + "ms";
+  });
+}
+function replay(el, cls) { if (REDUCE) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+// The highlight under the selected task slides to it, unless the keyboard moved it.
+function placeSel(instant) {
+  var sel = $("sel"), row = document.querySelector('.task[aria-current="true"]');
+  if (!row) { sel.style.opacity = "0"; return; }
+  sel.classList.toggle("instant", !!instant || sel.style.opacity !== "1");
+  sel.style.opacity = "1";
+  sel.style.transform = "translateY(" + row.offsetTop + "px)";
+  sel.style.height = row.offsetHeight + "px";
+}
+function placePill(instant) {
+  var on = document.querySelector('.pills button[aria-selected="true"]'), pill = $("pill-sel");
+  if (!on) return;
+  pill.classList.toggle("instant", !!instant);
+  pill.style.transform = "translateX(" + on.offsetLeft + "px)";
+  pill.style.width = on.offsetWidth + "px";
+}
 var state = { repo: "", filter: "", q: "", episodes: [], selected: null, overview: null, all: false, detail: null, tab: "task" };
 
 function ago(iso) {
@@ -341,12 +456,12 @@ async function loadOverview() {
   var o = await get("/api/overview");
   state.overview = o;
   $("demo").hidden = !o.demo;
-  $("f-rate").textContent = pct(o.stats.successRate);
-  $("f-tasks").textContent = o.stats.total;
-  $("f-notes").textContent = o.memory.live;
+  if (o.stats.successRate == null) $("f-rate").textContent = "–"; else tween($("f-rate"), Math.round(o.stats.successRate * 100), function (v) { return Math.round(v) + "%"; });
+  tween($("f-tasks"), o.stats.total, function (v) { return String(Math.round(v)); });
+  tween($("f-notes"), o.memory.live, function (v) { return String(Math.round(v)); });
   var used = o.stats.dailyBudget ? Math.min(1, o.stats.spentToday / o.stats.dailyBudget) : 0;
   $("f-spend").textContent = money(o.stats.spentToday) + " of " + money(o.stats.dailyBudget) + " today";
-  $("f-bar").style.width = Math.round(used * 100) + "%";
+  $("f-bar").style.transform = "scaleX(" + used.toFixed(3) + ")";
   $("repo-count").textContent = o.repos.length;
   var herd = [{ name: "", tasks: o.stats.total, label: "All" }].concat(o.repoStats.map(function (r) { return { name: r.name, tasks: r.tasks, label: r.name }; }));
   $("herd").innerHTML = herd.map(function (r, i) {
@@ -357,7 +472,7 @@ async function loadOverview() {
 
 async function loadTasks() {
   state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
-  drawTasks();
+  drawTasks(true);
   var keep = state.episodes.some(function (e) { return e.id === state.selected; });
   if (!keep && state.episodes.length) select(state.episodes[0].id);
   if (!state.episodes.length) drawEmpty();
@@ -371,7 +486,7 @@ function visible() {
   });
 }
 
-function drawTasks() {
+function drawTasks(enter) {
   var rows = visible();
   $("task-count").textContent = rows.length + (rows.length === 1 ? " task" : " tasks");
   var shown = state.all || state.q ? rows : rows.slice(0, 40);
@@ -382,6 +497,8 @@ function drawTasks() {
         return '<button type="button" role="listitem" class="task" data-id="' + esc(e.id) + '" aria-current="' + (e.id === state.selected) + '"><b>' + esc(title(e)) + "</b><i>" + ago(e.startedAt) + '</i><span class="meta"><span class="chip">' + esc(e.repo) + "</span>" +
           (e.prNumber ? "#" + e.prNumber + " " : "") + '<span class="' + vClass(r) + '">' + r[0] + "</span>" + (e.kind === "graduation" ? '<span class="chip">CLAUDE.md</span>' : "") + "</span></button>";
       }).join("") + (shown.length < rows.length ? '<button type="button" class="more" id="more">Show all ' + rows.length + "</button>" : "");
+  if (enter) stagger(document.querySelectorAll("#tasks .task"), "enter", 28, 360);
+  placeSel(true);
 }
 
 function drawEmpty() {
@@ -389,17 +506,19 @@ function drawEmpty() {
   $("p-task").innerHTML = '<p class="empty">Pick a task on the left to see its record.</p>';
 }
 
-async function select(id, quiet) {
+// quiet: a background refresh, nothing moves. instant: the keyboard moved, so nothing animates.
+async function select(id, quiet, instant) {
   state.selected = id;
   Array.prototype.forEach.call(document.querySelectorAll(".task"), function (b) { b.setAttribute("aria-current", String(b.getAttribute("data-id") === id)); });
+  placeSel(quiet || instant);
   var d = await get("/api/episode?id=" + encodeURIComponent(id));
   if (state.selected !== id || d.error) return;
   state.detail = d;
-  drawThread(d, quiet);
-  drawTask(d);
+  drawThread(d, quiet, instant);
+  drawTask(d, quiet || instant);
 }
 
-function drawThread(d, quiet) {
+function drawThread(d, quiet, instant) {
   var e = d.episode, r = result(e), parts = [];
   $("c-repo").textContent = e.repo;
   $("c-repo").previousElementSibling.setAttribute("style", tileOf(e.repo));
@@ -418,8 +537,8 @@ function drawThread(d, quiet) {
   d.learned.forEach(function (m) { steps.push("Wrote down <b>" + esc(m.subject) + "</b>"); });
   parts.push('<div class="steps">' + steps.map(function (s) { return "<span>" + s + "</span>"; }).join("") + "</div>");
   var said = e.error ? "That didn't work: " + e.error : (e.summary || (e.status === "running" ? "Working on it…" : "Done."));
-  parts.push('<div class="who">' + OX(tileOf(e.repo)) + '<div class="msg' + (e.error ? " err" : "") + '">' + (e.status === "running" ? '<span class="shimmer">' + esc(said) + "</span>" : esc(said)) + "</div></div>");
-  if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ": " + esc(title(e)) + " ›</a>");
+  parts.push('<div class="who">' + OX(tileOf(e.repo)) + '<div class="msg' + (e.error ? " err" : "") + '">' + (e.status === "running" ? '<span class="dot-live"></span><span class="shimmer">' + esc(said) + "</span>" : esc(said)) + "</div></div>");
+  if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ": " + esc(title(e)) + ' <span class="go">›</span></a>');
   if (d.correction) {
     parts.push('<div class="steps"><span>You changed it before merging. The next task in ' + esc(e.repo) + " is shown this:</span></div>");
     parts.push('<pre class="diff">' + esc(d.correction) + "</pre>");
@@ -434,11 +553,11 @@ function drawThread(d, quiet) {
   parts.push('<div class="grade v ' + r[1] + '">' + esc(grade) + "</div>");
   $("thread").innerHTML = parts.join("");
   if (quiet) return;
-  Array.prototype.forEach.call($("thread").children, function (el, i) { el.classList.add("in"); el.style.animationDelay = i * 35 + "ms"; });
   $("c-scroll").scrollTop = 0;
+  if (!instant) stagger($("thread").children, "in", 55, 500);
 }
 
-function drawTask(d) {
+function drawTask(d, still) {
   var e = d.episode, r = result(e);
   var took = e.endedAt ? Math.max(1, Math.round((new Date(e.endedAt) - new Date(e.startedAt)) / 60000)) + " min" : "–";
   $("d-open").setAttribute("aria-disabled", String(!e.prUrl));
@@ -459,9 +578,22 @@ function drawTask(d) {
     (d.recalled.length ? d.recalled.map(function (m) { return noteCard(m); }).join("") : '<p class="empty">None. It started from nothing.</p>') +
     '<div class="h3">Notes it wrote <small>' + d.learned.length + "</small></div>" +
     (d.learned.length ? d.learned.map(function (m) { return noteCard(m); }).join("") : '<p class="empty">None.</p>');
+  if (still) return;
+  var p = $("p-task");
+  replay(p.querySelector(".facts"), "in");
+  Array.prototype.forEach.call(p.querySelectorAll(".facts > *"), function (el, i) { el.style.animationDelay = Math.floor(i / 2) * 30 + "ms"; });
+  stagger(p.querySelectorAll(".note"), "in", 45, 400);
+  fillMeters(p);
+}
+function fillMeters(root) {
+  if (REDUCE) return;
+  root.classList.remove("fill"); void root.offsetWidth; root.classList.add("fill");
+  Array.prototype.forEach.call(root.querySelectorAll(".meter"), function (m, j) {
+    Array.prototype.forEach.call(m.children, function (c, i) { c.style.animationDelay = 160 + j * 40 + i * 35 + "ms"; });
+  });
 }
 
-async function drawNotes() {
+async function drawNotes(enter) {
   var about = $("probe").value.trim();
   var repo = state.repo || (state.overview && state.overview.repos[0]) || "";
   var notes;
@@ -477,9 +609,10 @@ async function drawNotes() {
   $("notes").innerHTML = notes.length
     ? notes.map(function (m) { return noteCard(m, m.score != null ? "<span>score " + m.score.toFixed(2) + "</span>" : ""); }).join("")
     : '<p class="empty">' + (about ? "Nothing would be recalled for that." : "Nothing learned yet. Notes appear as ox works.") + "</p>";
+  if (enter) { stagger($("notes").querySelectorAll(".note"), "in", 35, 420); fillMeters($("notes")); }
 }
 
-async function drawCurve() {
+async function drawCurve(quiet) {
   var o = state.overview, weeks = await get("/api/curve" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
   var graded = weeks.filter(function (w) { return w.mergeRate != null; });
   var last = graded[graded.length - 1], first = graded[0];
@@ -494,7 +627,7 @@ async function drawCurve() {
     var base = 0;
     [[w.clean, "#ecebe8"], [w.edited, "#6e6c67"], [w.rejected, "url(#hatch)"]].forEach(function (p) {
       if (!p[0]) return;
-      svg += '<rect x="' + (x(i) - bw / 2) + '" y="' + y(base + p[0]) + '" width="' + bw + '" height="' + (y(base) - y(base + p[0])) + '" fill="' + p[1] + '" stroke="#0a0a0b" stroke-width="1.5"/>';
+      svg += '<rect class="' + (quiet ? "" : "grow") + '" style="animation-delay:' + (i * 45) + 'ms" x="' + (x(i) - bw / 2) + '" y="' + y(base + p[0]) + '" width="' + bw + '" height="' + (y(base) - y(base + p[0])) + '" fill="' + p[1] + '" stroke="#0a0a0b" stroke-width="1.5"/>';
       base += p[0];
     });
     svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(w.week.slice(5)) + "</text>";
@@ -503,26 +636,35 @@ async function drawCurve() {
   var repos = o.repoStats.filter(function (r) { return !state.repo || r.name === state.repo; });
   $("p-curve").innerHTML =
     '<div class="tiles">' +
-      '<div class="tile"><span>Merged, of graded</span><b class="cond">' + pct(last ? last.mergeRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.mergeRate) + " in the first graded week" : "this week") + "</small></div>" +
-      '<div class="tile"><span>Merged untouched</span><b class="cond">' + pct(last ? last.cleanRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.cleanRate) : "the stricter measure") + "</small></div>" +
-      '<div class="tile"><span>Tasks</span><b class="cond">' + o.stats.total + "</b><small>" + o.stats.shipped + " pull requests, " + o.stats.asked + " questions</small></div>" +
-      '<div class="tile"><span>Spent in all</span><b class="cond">' + money(o.stats.costUsd) + "</b><small>" + money(o.stats.spentToday) + " today of " + money(o.stats.dailyBudget) + "</small></div>" +
+      '<div class="tile"><span>Merged, of graded</span><b class="cond" data-to="' + (last && last.mergeRate != null ? Math.round(last.mergeRate * 100) : "") + '" data-f="pct">' + pct(last ? last.mergeRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.mergeRate) + " in the first graded week" : "this week") + "</small></div>" +
+      '<div class="tile"><span>Merged untouched</span><b class="cond" data-to="' + (last && last.cleanRate != null ? Math.round(last.cleanRate * 100) : "") + '" data-f="pct">' + pct(last ? last.cleanRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.cleanRate) : "the stricter measure") + "</small></div>" +
+      '<div class="tile"><span>Tasks</span><b class="cond" data-to="' + o.stats.total + '" data-f="n">' + o.stats.total + "</b><small>" + o.stats.shipped + " pull requests, " + o.stats.asked + " questions</small></div>" +
+      '<div class="tile"><span>Spent in all</span><b class="cond" data-to="' + o.stats.costUsd + '" data-f="money">' + money(o.stats.costUsd) + "</b><small>" + money(o.stats.spentToday) + " today of " + money(o.stats.dailyBudget) + "</small></div>" +
     "</div>" +
     '<div class="h3">Graded each week <small>' + (graded.length ? graded.length + " weeks" : "nothing graded yet") + "</small></div>" +
     '<div class="chart">' + svg + '<div class="key"><span><i style="background:#ecebe8"></i>merged as is</span><span><i style="background:#6e6c67"></i>merged after edits</span><span><i style="background:repeating-linear-gradient(45deg,#8d8b86 0 2px,#0a0a0b 2px 5px)"></i>closed</span></div></div>' +
     '<div class="h3">By repository</div>' +
     "<table><tr><th>Repository</th><th>Tasks</th><th>Merged</th><th>Notes</th></tr>" +
     repos.map(function (r) { return "<tr><td>" + esc(r.name) + "</td><td>" + r.tasks + "</td><td>" + (r.graded ? r.merged + " of " + r.graded : "–") + "</td><td>" + r.notes + "</td></tr>"; }).join("") + "</table>";
+  if (quiet) return;
+  var F = { pct: function (v) { return Math.round(v) + "%"; }, n: function (v) { return String(Math.round(v)); }, money: money };
+  Array.prototype.forEach.call($("p-curve").querySelectorAll("b[data-to]"), function (b) {
+    var to = b.getAttribute("data-to"); if (to === "") return;
+    b.removeAttribute("data-v"); b.setAttribute("data-v", "0"); tween(b, parseFloat(to), F[b.getAttribute("data-f")], 800);
+  });
 }
 
-function show(tab) {
+function show(tab, quiet) {
+  var changed = state.tab !== tab;
   state.tab = tab;
   ["task", "memory", "curve"].forEach(function (t) {
     $("t-" + t).setAttribute("aria-selected", String(t === tab));
     $("p-" + t).hidden = t !== tab;
   });
-  if (tab === "memory") drawNotes();
-  if (tab === "curve") drawCurve();
+  placePill(quiet);
+  if (changed && !quiet) replay($("p-" + tab), "enter");
+  if (tab === "memory") drawNotes(!quiet);
+  if (tab === "curve") drawCurve(quiet);
 }
 
 $("t-task").addEventListener("click", function () { show("task"); });
@@ -533,13 +675,13 @@ $("herd").addEventListener("click", function (ev) {
   state.repo = b.getAttribute("data-repo"); state.all = false;
   Array.prototype.forEach.call($("herd").children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
   loadTasks();
-  if (state.tab !== "task") show(state.tab);
+  if (state.tab !== "task") show(state.tab, false);
 });
 $("filters").addEventListener("click", function (ev) {
   var b = ev.target.closest("button"); if (!b) return;
   state.filter = b.getAttribute("data-f");
   Array.prototype.forEach.call($("filters").children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-  drawTasks();
+  drawTasks(true);
 });
 $("tasks").addEventListener("click", function (ev) {
   if (ev.target.id === "more") { state.all = true; drawTasks(); return; }
@@ -560,13 +702,15 @@ document.addEventListener("keydown", function (ev) {
   var rows = visible(), i = rows.findIndex(function (e) { return e.id === state.selected; });
   var next = rows[Math.min(rows.length - 1, Math.max(0, i + (ev.key === "j" ? 1 : -1)))];
   if (next && next.id !== state.selected) {
-    select(next.id);
+    select(next.id, false, true);
     var el = document.querySelector('.task[data-id="' + next.id + '"]');
     if (el) el.scrollIntoView({ block: "nearest" });
   }
 });
 
 (async function start() {
+  placePill(true);
+  addEventListener("resize", function () { placePill(true); placeSel(true); });
   await loadOverview();
   await loadTasks();
   // Fresh numbers every half minute, without losing the selection.
@@ -576,7 +720,7 @@ document.addEventListener("keydown", function (ev) {
     state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
     drawTasks();
     if (before) select(before, true);
-    if (state.tab === "curve") drawCurve();
+    if (state.tab === "curve") drawCurve(true);
   }, 30000);
 })();
 </script>
