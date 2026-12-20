@@ -5,6 +5,7 @@
  * nothing to authenticate — if someone is on your loopback interface, they have
  * your laptop. Binding to 0.0.0.0 would change that, which is why it does not.
  */
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { PAGE } from "./ui.js";
 import { startOfToday, type Services } from "./run.js";
@@ -25,6 +26,32 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   if (url.pathname === "/") {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(PAGE);
+    return;
+  }
+
+  // The landing page's fonts, so the dashboard looks the same without a CDN.
+  if (url.pathname === "/font.css") {
+    fonts ??= readFile(new URL("../site/font.css", import.meta.url), "utf8").catch(() => "");
+    response.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "max-age=3600" });
+    response.end(await fonts);
+    return;
+  }
+
+  // Everything about one task: what it started with, what it learned, how it was graded.
+  if (url.pathname === "/api/episode") {
+    const id = url.searchParams.get("id") ?? "";
+    const episode = services.episodes.get(id);
+    if (!episode) {
+      send(response, 404, { error: "no such task" });
+      return;
+    }
+    send(response, 200, {
+      episode,
+      channel: services.episodes.channelOf(id) ?? null,
+      recalled: services.memories.recalledBy(id),
+      learned: services.memories.list(undefined, true).filter((note) => note.sourceId === id),
+      correction: services.episodes.correctionOf(id) ?? null,
+    });
     return;
   }
 
@@ -101,6 +128,8 @@ async function route(services: Services, request: IncomingMessage, response: Ser
 
   send(response, 404, { error: "no such thing" });
 }
+
+let fonts: Promise<string> | undefined;
 
 function countClosed(services: Services, repo?: string): number {
   return services.episodes.recent(500, repo).filter((episode) => episode.verdict === "closed" || episode.verdict === "reverted").length;

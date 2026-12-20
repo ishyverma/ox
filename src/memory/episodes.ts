@@ -198,6 +198,18 @@ export class Episodes {
     return row ? this.get(row.id) : undefined;
   }
 
+  /** Where a task was asked from: the chat app of the first message tied to it. */
+  channelOf(episodeId: string): string | undefined {
+    const row = this.db.prepare("SELECT channel FROM threads WHERE episode_id = ? LIMIT 1").get(episodeId) as { channel: string } | undefined;
+    return row?.channel;
+  }
+
+  /** What the owner changed before merging this task's pull request, if they did. */
+  correctionOf(episodeId: string): string | undefined {
+    const row = this.db.prepare("SELECT human_diff AS diff FROM outcomes WHERE episode_id = ?").get(episodeId) as { diff: string | null } | undefined;
+    return row?.diff || undefined;
+  }
+
   /** Dollars spent on tasks started since a moment: what a daily cap checks. */
   spentSince(iso: string): number {
     const row = this.db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM episodes WHERE started_at >= ?").get(iso) as { spent: number };
