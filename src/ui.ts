@@ -98,6 +98,9 @@ svg { display: block; }
 .herd button[aria-pressed="true"] { background: var(--soft); color: var(--ink); border-color: #3a3a3f; }
 .herd svg { width: 20px; height: 20px; border-radius: 999px; background: var(--tile, #19191c); padding: 1px; }
 .herd small { font-size: 11.5px; color: var(--faint); font-weight: 500; }
+.more-repos { flex-basis: 100%; margin-top: 2px; font-size: 12px; color: var(--faint); text-decoration: none; transition: color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .more-repos:hover { color: var(--mute); } }
+.no-repos { margin: 0; font-size: 12.5px; color: var(--faint); }
 
 .filters { display: flex; gap: 6px; padding: 0 14px 8px; flex-wrap: wrap; }
 .filters button { all: unset; cursor: pointer; padding: 3px 9px; border-radius: 7px; border: 1px solid var(--line); font-size: 12.5px; font-weight: 550; color: var(--mute); }
@@ -388,7 +391,7 @@ var get = function (path) { return fetch(path).then(function (r) { return r.json
 var OX = function (style) { return '<svg aria-hidden="true"' + (style ? ' style="' + style + '"' : "") + '><use href="#ox"/></svg>'; };
 var TILES = [["#1d1d20", "#8d8b86"], ["#1d1d20", "#b3b1ab"], ["#1d1d20", "#6e6c67"], ["#1d1d20", "#cfcdc8"], ["#1d1d20", "#5a5955"]];
 var NL = String.fromCharCode(10);
-var CHANNELS = { telegram: "Telegram", discord: "Discord", slack: "Slack", whatsapp: "WhatsApp" };
+var CHANNELS = { telegram: "Telegram", discord: "Discord", slack: "Slack", whatsapp: "WhatsApp", github: "GitHub" };
 var REDUCE = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Numbers move to their new value instead of swapping: a quick ease-out count.
 function tween(el, to, fmt, dur) {
@@ -495,12 +498,19 @@ async function loadOverview() {
   var used = o.stats.dailyBudget ? Math.min(1, o.stats.spentToday / o.stats.dailyBudget) : 0;
   $("f-spend").textContent = money(o.stats.spentToday) + " of " + money(o.stats.dailyBudget) + " today";
   $("f-bar").style.transform = "scaleX(" + used.toFixed(3) + ")";
-  $("repo-count").textContent = o.repos.length;
-  var herd = [{ name: "", tasks: o.stats.total, label: "All" }].concat(o.repoStats.map(function (r) { return { name: r.name, tasks: r.tasks, label: r.name }; }));
-  $("herd").innerHTML = herd.map(function (r, i) {
-    var style = i === 0 ? "--tile:#1d1d20;--hide:#4a4a4f" : tileOf(r.name);
-    return '<button type="button" data-repo="' + esc(r.name) + '" aria-pressed="' + (state.repo === r.name) + '">' + OX(style) + esc(r.label) + "<small>" + r.tasks + "</small></button>";
-  }).join("");
+  // Only repositories something has happened in, most recent first. Connecting "all
+  // repositories" can mean dozens; the quiet ones wait behind one line, not one chip each.
+  var busy = o.repoStats.filter(function (r) { return r.tasks > 0 || r.name === state.repo; })
+    .sort(function (a, b) { return (b.lastAt || "") < (a.lastAt || "") ? -1 : 1; });
+  var quiet = o.repoStats.length - busy.length;
+  $("repo-count").textContent = busy.length === o.repoStats.length ? String(o.repoStats.length) : busy.length + " of " + o.repoStats.length;
+  var herd = (busy.length > 1 ? [{ name: "", tasks: o.stats.total, label: "All" }] : []).concat(busy.map(function (r) { return { name: r.name, tasks: r.tasks, label: r.name }; }));
+  $("herd").innerHTML = herd.map(function (r) {
+    var style = r.name ? tileOf(r.name) : "--tile:#1d1d20;--hide:#4a4a4f";
+    var pressed = busy.length > 1 ? state.repo === r.name : true;
+    return '<button type="button" data-repo="' + esc(r.name) + '" aria-pressed="' + pressed + '">' + OX(style) + esc(r.label) + "<small>" + r.tasks + "</small></button>";
+  }).join("") + (quiet > 0 ? '<a class="more-repos" href="/connect/github">' + quiet + " more connected, none used yet</a>" : "") +
+    (busy.length === 0 ? '<p class="no-repos">Nothing yet. Message ox and it shows up here.</p>' : "");
 }
 
 async function loadTasks() {
@@ -614,7 +624,11 @@ function turnHtml(t) {
   parts.push('<div class="msg me" data-pick="' + esc(e.id) + '">' + esc(asked(e)) + "</div>");
   parts.push(process(e, t.trace));
   if (e.status !== "running") {
-    var said = e.error ? "That didn't work: " + e.error : clean(e.summary) || "Done.";
+    var denied = e.error && (e.error.indexOf("403") >= 0 || e.error.indexOf("not accessible") >= 0 || e.error.indexOf("401") >= 0);
+    var byApp = e.error && e.error.indexOf("by integration") >= 0;
+    var said = byApp ? "The ox app isn't allowed to push this to " + e.repo + ". If it changes GitHub Actions workflows, give the app the Workflows permission on GitHub, then ask again."
+      : denied ? "GitHub didn't let me push to " + e.repo + ". Sign in with GitHub (top right) and choose the repositories I can use, then ask again."
+      : e.error ? "That didn't work: " + e.error : clean(e.summary) || "Done.";
     parts.push('<div class="who"><svg aria-hidden="true"><use href="#logo"/></svg><div class="msg' + (e.error ? " err" : "") + '" data-said>' + esc(said) + "</div></div>");
     if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ' <span class="go">›</span></a>');
     var grade = { good: "Merged as is", warn: "Merged after your edits", bad: r[0] === "failed" ? "Failed" : "Closed without merging", wait: "Waiting for you to merge or close it", quiet: r[0] === "asked" ? "Asked instead of guessing" : "No pull request" }[r[1]];

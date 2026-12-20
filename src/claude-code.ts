@@ -15,7 +15,7 @@
  * happened; ox reads the changed files from the working copy and does the rest.
  */
 import { execFile, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { briefing, type Progress, type RunInput, type RunOutput } from "./agent.js";
@@ -333,7 +333,9 @@ export async function runClaudeCode(
     if (entry.deleted) continue;
     const content = readFileSync(join(dir, entry.path));
     if (content.includes(0)) continue; // a binary file; the REST path carries text only
-    ctx.staged.set(entry.path, { path: entry.path, content: content.toString("utf8") });
+    // Keep a script runnable: the executable bit travels with the file.
+    const executable = (statSync(join(dir, entry.path)).mode & 0o111) !== 0;
+    ctx.staged.set(entry.path, { path: entry.path, content: content.toString("utf8"), ...(executable ? { executable: true } : {}) });
   }
   if (ctx.staged.size === 0) {
     return { ...done, result: { kind: "answered", summary: verdict.summary ?? "There was nothing to change, so there is no pull request." } };

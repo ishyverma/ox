@@ -18,7 +18,7 @@ describe("GitHub App", () => {
 
   it("asks for the least it needs, comes back to localhost, and uses no webhook", () => {
     const m = manifest(4319, "ox-agent-abc");
-    expect(m.default_permissions).toEqual({ contents: "write", pull_requests: "write", issues: "write", metadata: "read" });
+    expect(m.default_permissions).toEqual({ contents: "write", pull_requests: "write", issues: "write", workflows: "write", metadata: "read" });
     expect(m.redirect_url).toBe("http://localhost:4319/connect/github/created");
     expect(m.setup_url).toBe("http://localhost:4319/connect/github/installed");
     expect((m.hook_attributes as { active: boolean }).active).toBe(false);

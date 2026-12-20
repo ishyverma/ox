@@ -36,6 +36,8 @@ export interface Change {
   path: string;
   /** The whole new contents. Deleting is not supported: ox only adds and edits. */
   content: string;
+  /** True for a script that must stay runnable (mode 100755). */
+  executable?: boolean;
 }
 
 export class GitHub {
@@ -159,7 +161,7 @@ export class GitHub {
           method: "POST",
           body: JSON.stringify({ content: Buffer.from(change.content, "utf8").toString("base64"), encoding: "base64" }),
         });
-        return { path: change.path, mode: "100644" as const, type: "blob" as const, sha: blob.sha };
+        return { path: change.path, mode: change.executable ? ("100755" as const) : ("100644" as const), type: "blob" as const, sha: blob.sha };
       }),
     );
     const tree = await this.call<{ sha: string }>(`/repos/${repo}/git/trees`, {

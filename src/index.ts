@@ -95,7 +95,8 @@ async function main(): Promise<void> {
 
   for (const channel of channels) console.log(`ox is listening on ${channel.name} as ${await channel.connect()}`);
   console.log(`  github:       ${app.ready ? `${app.app?.slug}[bot]` : config.githubToken ? "a personal token" : "not connected"}`);
-  console.log(`  repositories: ${Object.keys(config.repos).join(", ") || "none yet"}`);
+  const names = Object.keys(config.repos);
+  console.log(`  repositories: ${names.length === 0 ? "none yet" : names.length <= 4 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`}`);
   console.log(`  concurrency:  ${config.concurrency}`);
   console.log(`  engine:       ${config.engine === "claude-code" ? "Claude Code (your Claude plan)" : "Messages API (ANTHROPIC_API_KEY)"}`);
   if (config.engine === "api") console.log(`  daily budget: ${usd(config.dailyBudget)}`);
@@ -275,6 +276,9 @@ function finalWords(episode: Episode | undefined, fallback: string, port = 4319)
       return `${summary ? `${summary}\n\n` : "Opened a pull request.\n\n"}${episode.prUrl ?? ""}`.trim();
     case "failed":
       // GitHub said no: say what to do about it, not the raw API error.
+      if (/by integration/i.test(episode.error ?? "")) {
+        return `I made the change but the ox app isn't allowed to push it to ${episode.repo}. If it touches GitHub Actions workflows, give the app the Workflows permission (its settings on GitHub, Permissions, Workflows: Read and write), accept it, then ask me again.`;
+      }
       if (/\b(401|403)\b|not accessible|Bad credentials/i.test(episode.error ?? "")) {
         return `I did the work but GitHub won't let me push to ${episode.repo}. Open http://localhost:${port}/connect/github on your laptop, sign in with GitHub and choose the repositories I can use, then ask me again.`;
       }

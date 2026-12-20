@@ -43,7 +43,8 @@ export function manifest(port: number, name: string): Record<string, unknown> {
     setup_url: `${base}/connect/github/installed`,
     setup_on_update: true,
     public: false,
-    default_permissions: { contents: "write", pull_requests: "write", issues: "write", metadata: "read" },
+    // Workflows: GitHub refuses any push that touches .github/workflows without it, and fixing CI often does.
+    default_permissions: { contents: "write", pull_requests: "write", issues: "write", workflows: "write", metadata: "read" },
     default_events: [],
   };
 }
