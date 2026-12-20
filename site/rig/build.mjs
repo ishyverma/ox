@@ -434,14 +434,17 @@ const plate = k.plateHtml({
   body: `<div class="iso-stage" tabindex="0" role="group" aria-label="The sorting desk. Arrow keys move the carriage from station to station.">${svg}</div>`,
 });
 
-// Write the figure into the page between its markers, and the live script beside it.
+// The page keeps an empty slot between its markers; the figure itself ships
+// inside rig.js, which the page loads only when the section comes near. It is
+// most of the page's weight and all of it below the fold.
 const page = join(SITE, "index.html");
 const html = readFileSync(page, "utf8");
 const start = "<!-- rig:start -->";
 const end = "<!-- rig:end -->";
 if (!html.includes(start) || !html.includes(end)) throw new Error("index.html has no rig markers");
-writeFileSync(page, html.slice(0, html.indexOf(start) + start.length) + plate + html.slice(html.indexOf(end)));
+writeFileSync(page, html.slice(0, html.indexOf(start) + start.length) + '<div class="rig-slot"></div>' + html.slice(html.indexOf(end)));
 const kit = readFileSync(join(HERE, "kit", "iso-kit.mjs"), "utf8").replace(/^export /gm, "");
-writeFileSync(join(SITE, "rig.js"), `/* Built by site/rig/build.mjs from the Anatomy kit (MIT, see site/rig/kit/LICENSE). Do not edit. */\n(function () {\n${kit}\n${live}\n})();\n`);
+const fill = `var slot = document.querySelector(".rig-slot");\nif (slot && !slot.firstChild) slot.innerHTML = ${JSON.stringify(plate)};\n`;
+writeFileSync(join(SITE, "rig.js"), `/* Built by site/rig/build.mjs from the Anatomy kit (MIT, see site/rig/kit/LICENSE). Do not edit. */\n(function () {\n${fill}${kit}\n${live}\n})();\n`);
 writeFileSync(join(SITE, "rig.css"), k.ISO_CSS);
-console.log("wrote the rig into index.html, rig.js and rig.css");
+console.log("wrote the rig slot into index.html, and the figure into rig.js and rig.css");

@@ -48,6 +48,12 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   }
 
   // The landing page's fonts, so the dashboard looks the same without a CDN.
+  if (url.pathname === "/fonts/figtree.woff2") {
+    woff ??= readFile(new URL("../site/fonts/figtree.woff2", import.meta.url)).catch(() => Buffer.alloc(0));
+    response.writeHead(200, { "content-type": "font/woff2", "cache-control": "max-age=31536000, immutable" });
+    response.end(await woff);
+    return;
+  }
   if (url.pathname === "/font.css") {
     fonts ??= readFile(new URL("../site/font.css", import.meta.url), "utf8").catch(() => "");
     response.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "max-age=3600" });
@@ -173,6 +179,7 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   send(response, 404, { error: "no such thing" });
 }
 
+let woff: Promise<Buffer> | undefined;
 let fonts: Promise<string> | undefined;
 
 function countClosed(services: Services, repo?: string): number {

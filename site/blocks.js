@@ -136,7 +136,9 @@
 
     if (fine && !reduce) {
       var mouse = M.Mouse.create(canvas);
-      mouse.pixelRatio = 1;
+      // Matter divides by (CSS width / canvas width) × pixelRatio; the canvas is dpr times
+      // its CSS size, so pixelRatio must be dpr or every grab lands dpr times too far.
+      mouse.pixelRatio = dpr;
       // Matter listens to the wheel; give scrolling back to the page.
       ["mousewheel", "DOMMouseScroll", "wheel"].forEach(function (n) { canvas.removeEventListener(n, mouse.mousewheel); });
       var grab = M.MouseConstraint.create(engine, { mouse: mouse, constraint: { stiffness: 0.25, damping: 0.1, render: { visible: false } } });

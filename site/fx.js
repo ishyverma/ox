@@ -336,6 +336,18 @@
         ["Writing", "2 files, +12 −3", "0.33"],
         ["PR #18 open", "waiting for you to look", "0.42"],
       ];
+      // The rim follows the pill's real shape at any size: a stadium, starting top centre.
+      var svg = live.querySelector(".ring"), paths = svg.querySelectorAll("path");
+      var shape = function () {
+        var w = svg.clientWidth, h = svg.clientHeight, i = 2, r = h / 2 - i;
+        if (!w || !h) return;
+        svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+        var d = "M" + w / 2 + " " + i + "H" + (w - h / 2) + "A" + r + " " + r + " 0 0 1 " + (w - h / 2) + " " + (h - i) +
+          "H" + h / 2 + "A" + r + " " + r + " 0 0 1 " + h / 2 + " " + i + "Z";
+        paths.forEach(function (p) { p.setAttribute("d", d); });
+      };
+      shape();
+      new ResizeObserver(shape).observe(svg);
       var ring = live.querySelector(".ring-on"), head = live.querySelector("[data-head]"), sub = live.querySelector("[data-sub]");
       var cost = live.querySelector("[data-cost]"), count = live.querySelector("[data-count]"), pill = live.querySelector(".pill");
       var i = 0, timer = 0, seen = false;
@@ -369,8 +381,9 @@
       var set = function (v) {
         value = Math.max(MIN, Math.min(MAX, Math.round(v)));
         var t = (value - MIN) / (MAX - MIN);
-        thumb.style.left = (t * 100) + "%";
-        fill.style.width = (t * 100) + "%";
+        // The thumb's centre travels between its own half-widths, so it never hangs off either end.
+        thumb.style.left = "calc(" + t + " * (100% - 112px) + 56px)";
+        fill.style.width = "calc(" + t + " * (100% - 112px) + 56px)";
         num.textContent = value;
         thumb.setAttribute("aria-valuenow", value);
         thumb.setAttribute("aria-valuetext", "$" + value + " a day");
@@ -379,11 +392,16 @@
       var fromX = function (x) { var b = track.getBoundingClientRect(); set(MIN + ((x - b.left) / b.width) * (MAX - MIN)); };
       var held = false;
       track.parentNode.addEventListener("pointerdown", function (e) {
-        if (held) return; held = true; thumb.classList.add("held"); if (face.peel) face.peel(0.5);
+        if (held) return; held = true; thumb.classList.add("held"); rest();
         track.parentNode.setPointerCapture(e.pointerId); fromX(e.clientX);
       });
       track.parentNode.addEventListener("pointermove", function (e) { if (held) fromX(e.clientX); });
-      var let_go = function () { held = false; thumb.classList.remove("held"); if (face.peel) face.peel(0); };
+      // A sticker at rest too: the corner lifts a little, more under the pointer, most in the hand.
+      var over = false;
+      var rest = function () { if (face.peel) face.peel(held ? 0.5 : over ? 0.24 : 0.1); };
+      thumb.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") { over = true; rest(); } });
+      thumb.addEventListener("pointerleave", function () { over = false; rest(); });
+      var let_go = function () { held = false; thumb.classList.remove("held"); rest(); };
       track.parentNode.addEventListener("pointerup", let_go);
       track.parentNode.addEventListener("pointercancel", let_go);
       thumb.addEventListener("keydown", function (e) {
@@ -392,6 +410,7 @@
         if (d) { e.preventDefault(); set(value + d); }
       });
       set(5);
+      setTimeout(rest, 400);
     }
 
     // 3. The pull request and what ox learns from it: merge it, and the note moves.
@@ -413,6 +432,32 @@
       };
       merge.addEventListener("click", function () { merged = !merged; paint(); });
       paint();
+    }
+
+    // 4. GitHub: a comment with /ox gets 👀, then ox answers in a comment that updates, then the pull request.
+    var gh = root.querySelector("[data-bento=github]");
+    if (gh) {
+      var react = gh.querySelector("[data-react]"), bot = gh.querySelector(".bot"), say = gh.querySelector("[data-gh]"), link = gh.querySelector("[data-ghpr]");
+      var timers = [];
+      var at = function (ms, fn) { timers.push(setTimeout(fn, still ? 0 : ms)); };
+      var swap = function (text) {
+        if (still) { say.textContent = text; return; }
+        say.classList.add("out");
+        setTimeout(function () { say.textContent = text; say.classList.remove("out"); }, 140);
+      };
+      var play = function () {
+        timers.forEach(clearTimeout); timers = [];
+        react.classList.remove("on"); bot.classList.remove("on"); link.classList.remove("on");
+        say.textContent = "Working on it · 4s";
+        at(400, function () { react.classList.add("on"); });
+        at(1100, function () { bot.classList.add("on"); });
+        at(2300, function () { swap("Reading README.md · 21s"); });
+        at(3500, function () { swap("Changing README.md · 58s"); });
+        at(4900, function () { swap("Done in 1m 40s · the link pointed at /docs, which moved to /guide."); link.classList.add("on"); });
+      };
+      var once = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { once.disconnect(); play(); } }, { threshold: 0.5 });
+      once.observe(gh);
+      gh.querySelector(".gh-thread").addEventListener("click", play);
     }
 
     // 4. The cloud floats off when you come near; ox stays on the laptop.
