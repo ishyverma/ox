@@ -21,6 +21,11 @@ export interface Message {
 
 export interface Channel {
   readonly name: string;
+  /**
+   * True where every reply belongs in the task's thread (Slack). Elsewhere only
+   * the first reply quotes the task, so a chat doesn't fill with quotes.
+   */
+  readonly threaded?: boolean;
   /** Checks the credentials and says who the bot is, before anything is listened to. */
   connect(): Promise<string>;
   /** Delivers the owner's messages until the signal aborts. Messages from anyone else are dropped. */

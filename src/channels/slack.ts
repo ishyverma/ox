@@ -36,6 +36,7 @@ interface SlackEvent {
 
 export class SlackChannel implements Channel {
   readonly name = "slack";
+  readonly threaded = true;
   /** Slack resends an event it thinks went unacknowledged. Seen ids, newest last. */
   private readonly seen: string[] = [];
   /** Which thread each message ox sent belongs to, so a reply can stay in it. */

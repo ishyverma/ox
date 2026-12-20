@@ -166,7 +166,7 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
           link(message.id);
         },
         say: async (text) => {
-          anchor = await channel.send(message.chat, text, anchor === message.id ? message.id : undefined);
+          anchor = await channel.send(message.chat, text, anchor === message.id || channel.threaded ? message.id : undefined);
           link(anchor);
         },
         note: (line) => console.log(`  [${repo}] ${line}`),
