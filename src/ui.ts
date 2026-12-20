@@ -486,8 +486,9 @@ async function loadOverview() {
   $("demo").hidden = !o.demo;
   var gh = $("gh"), g = o.github || {};
   gh.hidden = !!o.demo;
-  gh.classList.toggle("need", !g.connected);
-  gh.innerHTML = g.connected ? "<i></i>" + (g.via === "app" ? esc(g.name) + "[bot]" : "GitHub token") : "Connect GitHub";
+  // A personal token works, but replies come from your account and its permissions are easy to get wrong: offer the app.
+  gh.classList.toggle("need", g.via !== "app");
+  gh.innerHTML = g.via === "app" ? "<i></i>" + esc(g.name) + "[bot]" : "Sign in with GitHub";
   if (o.stats.successRate == null) $("f-rate").textContent = "–"; else tween($("f-rate"), Math.round(o.stats.successRate * 100), function (v) { return Math.round(v) + "%"; });
   tween($("f-tasks"), o.stats.total, function (v) { return String(Math.round(v)); });
   tween($("f-notes"), o.memory.live, function (v) { return String(Math.round(v)); });

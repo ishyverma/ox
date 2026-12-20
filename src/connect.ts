@@ -151,12 +151,12 @@ export async function connectRoute(
     status: 200,
     html: page(
       "Connect GitHub",
-      `<h1>Connect GitHub</h1>
-<p>No token to copy. GitHub makes a private app that is yours, and you pick which repositories it can touch.</p>
-<ol><li>Press the button and confirm on GitHub.</li><li>Choose the repositories.</li><li>You're back here, and ox can work.</li></ol>
+      `<h1>Sign in with GitHub</h1>
+<p>No token to copy. GitHub makes a private ox app that is yours. It works as its own bot, so its pull requests and replies don't come from your account.</p>
+<ol><li>Sign in and confirm on GitHub.</li><li>Choose <b>All repositories</b> or only the ones you pick. You can change this any time.</li><li>You're back here, and ox can work.</li></ol>
 <form method="post" action="https://github.com/settings/apps/new?state=${state}">
 <input type="hidden" name="manifest" value="${esc(json)}">
-<button class="btn" type="submit">Connect GitHub</button>
+<button class="btn" type="submit">Sign in with GitHub</button>
 </form>
 <p style="margin-top:16px"><small>It can read and write code, pull requests and issues in the repositories you choose, nothing else. Delete ~/.ox/github-app.json to disconnect.</small></p>`,
     ),

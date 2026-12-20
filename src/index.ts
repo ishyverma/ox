@@ -251,7 +251,7 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
           },
         );
         const finished = outcome.episodeId ? services.episodes.get(outcome.episodeId) : undefined;
-        link(await channel.send(message.chat, out(finalWords(finished, outcome.reply)), message.id));
+        link(await channel.send(message.chat, out(finalWords(finished, outcome.reply, config.port)), message.id));
       } finally {
         settle();
       }
@@ -267,13 +267,17 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
 }
 
 /** The last message of a task, the way a colleague would say it. */
-function finalWords(episode: Episode | undefined, fallback: string): string {
+function finalWords(episode: Episode | undefined, fallback: string, port = 4319): string {
   if (!episode) return fallback;
   const summary = episode.summary?.trim();
   switch (episode.status) {
     case "shipped":
       return `${summary ? `${summary}\n\n` : "Opened a pull request.\n\n"}${episode.prUrl ?? ""}`.trim();
     case "failed":
+      // GitHub said no: say what to do about it, not the raw API error.
+      if (/\b(401|403)\b|not accessible|Bad credentials/i.test(episode.error ?? "")) {
+        return `I did the work but GitHub won't let me push to ${episode.repo}. Open http://localhost:${port}/connect/github on your laptop, sign in with GitHub and choose the repositories I can use, then ask me again.`;
+      }
       return `Sorry, I couldn't finish that. ${episode.error ?? "Something went wrong"}.`;
     default:
       return summary || fallback || "Done.";
