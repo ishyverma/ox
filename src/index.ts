@@ -170,7 +170,7 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
           link(anchor);
         },
         note: (line) => console.log(`  [${repo}] ${line}`),
-      });
+      }, earlier ? { followUp: earlier } : {});
       if (outcome.reply) link(await channel.send(message.chat, outcome.reply, anchor));
     },
   });

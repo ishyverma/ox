@@ -129,6 +129,8 @@ export interface ToolContext {
   ref: string;
   episodeId: string;
   staged: Map<string, Change>;
+  /** Set when this task follows up an open pull request: ox pushes to its branch instead of opening another. */
+  followUp?: { number: number; url: string; branch: string };
   /** Set when the model opened a pull request or gave up: the loop then ends. */
   finished?: { kind: "shipped"; number: number; url: string } | { kind: "asked"; question: string };
   onNote(line: string): void;
@@ -174,6 +176,18 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
 
     case "open_pull_request": {
       if (ctx.staged.size === 0) return "Nothing is staged, so there is no change to open. Use propose_change first, or give_up.";
+      if (ctx.followUp) {
+        // A reply about an open pull request updates it: one more commit, same review.
+        await ctx.github.pushToBranch({
+          repo: ctx.repo,
+          branch: ctx.followUp.branch,
+          message: String(input.title),
+          changes: [...ctx.staged.values()],
+        });
+        ctx.finished = { kind: "shipped", number: ctx.followUp.number, url: ctx.followUp.url };
+        ctx.onNote(`pushed to ${ctx.followUp.branch}`);
+        return `Pushed a commit to ${ctx.followUp.url}. The title and body you gave were used as the commit message only.`;
+      }
       const slug = String(input.branch_slug)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")

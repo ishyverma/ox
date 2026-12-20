@@ -38,6 +38,8 @@ export interface RunInput {
   recalled: readonly Scored[];
   /** How the owner recently fixed ox's work in this repository, newest first. */
   corrections?: readonly { request: string; diff: string }[];
+  /** The open pull request this task updates, if it follows one up. `ref` is then its branch. */
+  followUp?: { number: number; url: string; branch: string };
   /** Earlier turns, when the owner is replying to a task already under way. */
   history?: Anthropic.MessageParam[];
 }
@@ -91,6 +93,7 @@ export async function runAgent(
     ref: input.ref,
     episodeId: input.episodeId,
     staged,
+    ...(input.followUp === undefined ? {} : { followUp: input.followUp }),
     onNote: progress.note,
   };
 

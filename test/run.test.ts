@@ -105,6 +105,41 @@ test("a continuation carries what came before", () => {
   expect(continuation(s.episodes.get(shipped.id)!, "also the tests")).toContain("You opened https://github.com/x/dply/pull/41");
 });
 
+test("a reply about an open pull request works on its branch and pushes to it", async () => {
+  const s = services();
+  const earlier = s.episodes.start("dply", "fix the plural");
+  s.episodes.finish(earlier.id, { status: "shipped", prNumber: 41, prUrl: "https://github.com/ishyverma/dply/pull/41" });
+  const pushed: unknown[] = [];
+  const github = {
+    defaultBranch: vi.fn(async () => "main"),
+    openBranch: vi.fn(async () => "ox/fix-plural-ab12"),
+    readFile: vi.fn(async () => "old"),
+    pushToBranch: vi.fn(async (input: unknown) => void pushed.push(input)),
+  };
+  // A model that stages one file, then asks to open a pull request.
+  const turns = [
+    [{ type: "tool_use", id: "t1", name: "propose_change", input: { path: "a.ts", content: "new", why: "tests" } }],
+    [{ type: "tool_use", id: "t2", name: "open_pull_request", input: { title: "Add the tests", body: "b", branch_slug: "x" } }],
+  ];
+  const stream = vi.fn(() => ({
+    finalMessage: async () => ({ content: turns.shift(), stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } }),
+  }));
+  const run = { ...s, github: github as unknown as GitHub, client: { messages: { stream } } as unknown as Anthropic };
+
+  const outcome = await runTask(run, "dply", "also the tests", quiet, { followUp: s.episodes.get(earlier.id)! });
+  expect(github.defaultBranch).not.toHaveBeenCalled();
+  expect(pushed).toEqual([{ repo: "dply", branch: "ox/fix-plural-ab12", message: "Add the tests", changes: [{ path: "a.ts", content: "new" }] }]);
+  // Same pull request, not a new one.
+  expect(outcome.prUrl).toBe("https://github.com/ishyverma/dply/pull/41");
+  expect(s.episodes.get(outcome.episodeId)?.prNumber).toBe(41);
+
+  // Once it is merged or closed, a reply starts from the default branch instead.
+  github.openBranch.mockResolvedValueOnce(undefined as unknown as string);
+  turns.push([{ type: "text", text: "Nothing to change." }] as never);
+  await runTask(run, "dply", "and the docs", quiet, { followUp: s.episodes.get(earlier.id)! });
+  expect(github.defaultBranch).toHaveBeenCalledOnce();
+});
+
 test("a long chain of replies keeps only its newest context", () => {
   const s = services();
   const long = s.episodes.start("dply", `This continues an earlier task.${"x".repeat(9000)}END`);

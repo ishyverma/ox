@@ -29,7 +29,13 @@ export interface Outcome {
 }
 
 /** Runs a task and records everything about it. Never throws: failures are recorded too. */
-export async function runTask(services: Services, repo: string, task: string, progress: Progress): Promise<Outcome> {
+export async function runTask(
+  services: Services,
+  repo: string,
+  task: string,
+  progress: Progress,
+  options: { followUp?: Episode } = {},
+): Promise<Outcome> {
   const { client, github, episodes, memories, config } = services;
   const url = config.repos[repo];
   if (!url) return { episodeId: "", reply: `I don't work in "${repo}". Try /repos.` };
@@ -56,12 +62,21 @@ export async function runTask(services: Services, repo: string, task: string, pr
   progress.note(`recalled ${recalled.length} note(s), ${corrections.length} recent correction(s)`);
 
   try {
-    const ref = await github.defaultBranch(slug);
+    // A follow-up to a pull request that is still open works on that pull
+    // request's branch and adds to it. Anything else starts from the default.
+    const earlier = options.followUp;
+    const branch =
+      earlier?.status === "shipped" && earlier.prNumber !== undefined
+        ? await github.openBranch(slug, earlier.prNumber).catch(() => undefined)
+        : undefined;
+    const followUp = branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : undefined;
+    if (followUp) progress.note(`following up #${followUp.number} on ${followUp.branch}`);
+    const ref = followUp?.branch ?? (await github.defaultBranch(slug));
     const { result, inputTokens, outputTokens, costUsd } = await runAgent(
       client,
       github,
       memories,
-      { repo, ref, task, episodeId: episode.id, recalled, corrections },
+      { repo, ref, task, episodeId: episode.id, recalled, corrections, ...(followUp ? { followUp } : {}) },
       progress,
       SYSTEM_PROMPT,
     );
@@ -119,7 +134,7 @@ export function continuation(earlier: Episode, reply: string): string {
           : "You had not finished.";
   const advice =
     earlier.status === "shipped"
-      ? "If the owner wants that pull request changed, open a new one that builds on its branch's intent, and say which pull request it follows up."
+      ? "If that pull request is still open, you are working on its branch and open_pull_request adds a commit to it, so change only what the owner asked for. If it is closed or merged, you are on the default branch: open a new one and say which pull request it follows up."
       : "If you asked a question, this is the answer: carry on with the original task.";
   // A reply to a reply carries the whole chain; keep the newest part of it.
   const request = earlier.request.length > 4000 ? `…${earlier.request.slice(-4000)}` : earlier.request;
