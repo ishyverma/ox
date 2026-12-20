@@ -18,7 +18,12 @@ export function serve(services: Services, port: number, options: { demo?: boolea
   });
   // Localhost only. Deliberate: see the note at the top of this file.
   server.listen(port, "127.0.0.1");
-  return () => server.close();
+  // Close open keep-alive connections too: a dashboard polling every second would
+  // otherwise hold the process open after Ctrl-C.
+  return () => {
+    server.close();
+    server.closeAllConnections();
+  };
 }
 
 async function route(services: Services, request: IncomingMessage, response: ServerResponse, demo: boolean): Promise<void> {
