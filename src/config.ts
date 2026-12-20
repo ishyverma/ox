@@ -50,6 +50,8 @@ export interface Config {
   workDir: string;
   /** A model for Claude Code to use, when not its own default. */
   claudeModel?: string;
+  /** Watch GitHub comments for "/ox …" from the token's owner. On unless OX_GITHUB_COMMENTS=off. */
+  githubComments: boolean;
   /** Repositories ox may work in, by short name. */
   repos: Record<string, string>;
   /** The repo used when a task doesn't name one. */
@@ -270,6 +272,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
     concurrency,
     engine: readEngine(env),
+    githubComments: (env.OX_GITHUB_COMMENTS?.trim().toLowerCase() ?? "on") !== "off",
     workDir: env.OX_WORKDIR?.trim() || join(homedir(), ".ox", "work"),
     ...(env.OX_CLAUDE_MODEL?.trim() ? { claudeModel: env.OX_CLAUDE_MODEL.trim() } : {}),
     dbPath: env.OX_DB?.trim() || "ox.db",
