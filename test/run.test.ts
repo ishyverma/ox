@@ -128,7 +128,7 @@ test("a reply about an open pull request works on its branch and pushes to it", 
 
   const outcome = await runTask(run, "dply", "also the tests", quiet, { followUp: s.episodes.get(earlier.id)! });
   expect(github.defaultBranch).not.toHaveBeenCalled();
-  expect(pushed).toEqual([{ repo: "dply", branch: "ox/fix-plural-ab12", message: "Add the tests", changes: [{ path: "a.ts", content: "new" }] }]);
+  expect(pushed).toEqual([{ repo: "ishyverma/dply", branch: "ox/fix-plural-ab12", message: "Add the tests", changes: [{ path: "a.ts", content: "new" }] }]);
   // Same pull request, not a new one.
   expect(outcome.prUrl).toBe("https://github.com/ishyverma/dply/pull/41");
   expect(s.episodes.get(outcome.episodeId)?.prNumber).toBe(41);

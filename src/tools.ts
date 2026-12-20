@@ -125,7 +125,10 @@ export const TOOLS: Anthropic.Tool[] = [
 export interface ToolContext {
   github: GitHub;
   memories: MemoryStore;
+  /** The short name ox knows the repository by; notes are filed under it. */
   repo: string;
+  /** "owner/name" on GitHub. Falls back to `repo` when they are the same. */
+  slug?: string;
   ref: string;
   episodeId: string;
   staged: Map<string, Change>;
@@ -138,10 +141,11 @@ export interface ToolContext {
 
 /** Runs one tool call and returns what the model should see. */
 export async function runTool(name: string, input: Record<string, unknown>, ctx: ToolContext): Promise<string> {
+  const on = ctx.slug ?? ctx.repo;
   switch (name) {
     case "list_files": {
       const contains = typeof input.contains === "string" ? input.contains.toLowerCase() : undefined;
-      const entries = await ctx.github.tree(ctx.repo, ctx.ref);
+      const entries = await ctx.github.tree(on, ctx.ref);
       const files = entries
         .filter((entry) => entry.type === "blob")
         .map((entry) => entry.path)
@@ -157,13 +161,13 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       // Prefer the staged version: the model should see its own edits.
       const staged = ctx.staged.get(path);
       if (staged) return `(as you staged it)\n${staged.content}`;
-      const text = await ctx.github.readFile(ctx.repo, path, ctx.ref);
+      const text = await ctx.github.readFile(on, path, ctx.ref);
       ctx.onNote(`read ${path}`);
       return text.length > 100_000 ? `${text.slice(0, 100_000)}\n… truncated` : text;
     }
 
     case "search_code": {
-      const paths = await ctx.github.searchCode(ctx.repo, String(input.query));
+      const paths = await ctx.github.searchCode(on, String(input.query));
       return paths.length === 0 ? "Nothing found." : paths.join("\n");
     }
 
@@ -179,7 +183,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
       if (ctx.followUp) {
         // A reply about an open pull request updates it: one more commit, same review.
         await ctx.github.pushToBranch({
-          repo: ctx.repo,
+          repo: on,
           branch: ctx.followUp.branch,
           message: String(input.title),
           changes: [...ctx.staged.values()],
@@ -194,7 +198,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
         .replace(/^-+|-+$/g, "")
         .slice(0, 40);
       const pull = await ctx.github.openPullRequest({
-        repo: ctx.repo,
+        repo: on,
         branch: `ox/${slug || "task"}-${Date.now().toString(36).slice(-4)}`,
         base: ctx.ref,
         message: String(input.title),

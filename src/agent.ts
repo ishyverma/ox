@@ -32,6 +32,8 @@ export type Result =
 
 export interface RunInput {
   repo: string;
+  /** "owner/name" on GitHub, when the short name differs. */
+  slug?: string;
   ref: string;
   task: string;
   episodeId: string;
@@ -90,6 +92,7 @@ export async function runAgent(
     github,
     memories,
     repo: input.repo,
+    ...(input.slug === undefined ? {} : { slug: input.slug }),
     ref: input.ref,
     episodeId: input.episodeId,
     staged,
