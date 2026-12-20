@@ -18,7 +18,7 @@
   --wide: min(1160px, 100% - 2 * clamp(20px, 4vw, 40px));
 }
 * { box-sizing: border-box; }
-html { background: var(--bg); color: var(--text); scroll-behavior: smooth; scroll-padding-top: 72px; }
+html { background: var(--bg); color: var(--text); scroll-behavior: smooth; scroll-padding-top: 100px; }
 body { margin: 0; font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
 svg, canvas { display: block; }
@@ -40,15 +40,28 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 }
 .btn svg { width: 17px; height: 17px; }
 
-/* Top */
-.top { position: sticky; top: 0; z-index: 10; background: rgba(10,10,11,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 20px/1 var(--sans); letter-spacing: -0.03em; margin-right: auto; }
-.brand .logo { width: 30px; height: 30px; border-radius: 8px; }
-.top nav { display: flex; gap: 24px; font-size: 15px; }
-.top nav a { text-decoration: none; color: var(--mute); transition: color 150ms ease; }
-.top nav a:hover { color: var(--text); }
-.top .btn { height: 36px; padding: 0 14px; font-size: 14px; }
+/* Top: a floating island, its rim filling as you read */
+.top { position: fixed; top: 14px; left: 0; right: 0; z-index: 20; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
+.island { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 12px; height: 64px; width: min(640px, 100%); padding: 0 8px 0 8px; border-radius: 999px;
+  background: #000; box-shadow: 0 0 0 5px #19191b, 0 0 0 6px #2c2c30, 0 22px 44px -16px rgba(0,0,0,.95); }
+.island-ring { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); pointer-events: none; overflow: visible; }
+.island-ring path { fill: none; stroke-width: 3.5; }
+.ring-track { stroke: transparent; }
+.ring-run { stroke: #ecebe8; stroke-linecap: round; stroke-dasharray: 0 100; filter: drop-shadow(0 0 4px rgba(236,235,232,.45)); }
+.island-logo { width: 48px; height: 48px; flex: none; border-radius: 14px; transition: transform 160ms var(--ease-out); }
+.island-logo svg { width: 100%; height: 100%; border-radius: 14px; }
+.island-logo:active { transform: scale(.95); }
+.island-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.15; }
+.island-text b { font: 760 19px/1.1 var(--sans); letter-spacing: -0.03em; color: #fff; }
+.island-text small { font-size: 13px; color: #8f8d87; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.island-links { display: flex; gap: 2px; }
+.island-links a { text-decoration: none; color: #a9a7a1; font-size: 14px; font-weight: 550; padding: 9px 11px; border-radius: 999px; background: transparent; transition: background-color 150ms ease, color 150ms ease; }
+@media (hover: hover) and (pointer: fine) { .island-links a:hover { background: #1c1c1f; color: #fff; } }
+.island-gh { width: 46px; height: 46px; flex: none; border-radius: 50%; background: #ecebe8; color: #0a0a0b; display: grid; place-items: center; transition: transform 160ms var(--ease-out); }
+.island-gh svg { width: 22px; height: 22px; }
+.island-gh:active { transform: scale(.94); }
+main { padding-top: 84px; }
+@media (max-width: 640px) { .island-links { display: none; } .island { height: 58px; } .island-logo { width: 42px; height: 42px; } .island-gh { width: 42px; height: 42px; } }
 
 /* Opening: centred, a row of app icons, a headline with words you can swap */
 .open { display: flex; flex-direction: column; align-items: center; text-align: center; padding: clamp(48px, 8vw, 112px) 0 clamp(24px, 4vw, 48px); }
@@ -56,11 +69,18 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 .appicon { --s: clamp(40px, 5vw, 58px); position: relative; width: var(--s); height: var(--s); border-radius: 27%; background: var(--bg, #222); display: grid; place-items: center; color: #fff;
   transform: rotate(var(--tilt)); box-shadow: 0 0 0 3px #f4f2ec, 0 10px 18px -6px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.25);
   transition: transform 260ms var(--ease-out); }
-.appicon > svg { width: 56%; height: 56%; }
+.appicon > svg { width: 56%; height: 56%; position: relative; z-index: 1; }
+.appicon > svg.full { width: 62%; height: 62%; }
+.appicon::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, rgba(255,255,255,0) 40%, rgba(255,255,255,.6) 50%, rgba(255,255,255,0) 60%) no-repeat;
+  background-size: 300% 100%; background-position: 150% 0; animation: iconshine 5s var(--ease-out) infinite; animation-delay: calc(var(--i, 0) * 110ms + 600ms); }
+.appicon::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 45%); }
+@keyframes iconshine { 0% { background-position: 150% 0; } 22%, 100% { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .appicon::after { animation: none; opacity: 0; } }
 .appicon.term-icon b { font: 700 calc(var(--s) * .32)/1 var(--mono); color: #ecebe8; }
 .appicon.ox-icon { --s: clamp(64px, 8vw, 92px); background: none; box-shadow: 0 0 0 3px #f4f2ec, 0 16px 28px -8px rgba(0,0,0,.8); margin: 0 6px 8px; }
 .appicon.ox-icon > svg { width: 100%; height: 100%; border-radius: 27%; }
-.yours { position: absolute; left: -54px; top: -30px; font: italic 600 15px/1 var(--sans); color: var(--mute); display: flex; align-items: flex-start; transform: rotate(-3deg); }
+.yours { position: absolute; z-index: 3; left: -54px; top: -30px; font: italic 600 15px/1 var(--sans); color: var(--mute); display: flex; align-items: flex-start; transform: rotate(-3deg); }
 .yours svg { width: 40px; height: 28px; margin: 4px 0 0 2px; }
 @media (hover: hover) and (pointer: fine) { .appicon:hover { transform: rotate(0deg) translateY(-4px) scale(1.04); } }
 .open h1 { font-size: clamp(34px, 5.6vw, 72px); line-height: 1.12; letter-spacing: -0.035em; max-width: 15em; }
@@ -71,8 +91,9 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
   transition: transform 160ms var(--ease-out), background-color 160ms ease; white-space: nowrap; }
 .hl:nth-of-type(2n) { transform: rotate(.8deg); }
 .hl > svg { width: .78em; height: .78em; flex: none; color: #bdbbb5; }
-.hl > span { display: inline-block; transition: opacity 140ms ease, filter 140ms ease, transform 200ms var(--ease-out); }
-.hl.swapping > span, .hl.swapping > svg { opacity: 0; filter: blur(4px); transform: translateY(.18em); }
+.hl > span { display: inline-block; white-space: nowrap; }
+.hl > svg { transition: opacity 140ms ease, filter 140ms ease, transform 200ms var(--ease-out); }
+.hl.swapping > svg { opacity: 0; filter: blur(4px); transform: scale(.7); }
 .hl:active { transform: scale(.97) rotate(-1deg); }
 .hl:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .hl:hover { background: linear-gradient(180deg, #38383e, #2a2a2f); } }
@@ -85,9 +106,6 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 .get .btn { height: 40px; border-radius: 999px; padding: 0 18px; flex: none; }
 .small-print { margin-top: 14px; font-size: 13.5px; color: var(--faint); display: flex; align-items: center; gap: 8px; }
 .small-print svg { width: 14px; height: 14px; flex: none; }
-.ox { position: relative; width: min(760px, 100%); aspect-ratio: 1 / 0.78; margin-top: clamp(28px, 5vw, 56px) !important; }
-.ox canvas { width: 100%; height: 100%; touch-action: pan-y; }
-.ox figcaption { position: absolute; left: 0; right: 0; bottom: -4px; font: 400 12px/1 var(--mono); color: var(--faint); }
 
 /* A dithered rule between sections */
 .rule { height: 28px; width: 100%; }
@@ -192,10 +210,9 @@ section.part { padding: clamp(56px, 8vw, 112px) 0; }
 .end { padding: clamp(40px, 6vw, 80px) 0 24px; border-top: 1px solid var(--line); }
 .end .row { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
 .end h2 { font-size: clamp(28px, 3.4vw, 40px); max-width: 16em; }
-.yard { position: relative; margin-top: clamp(20px, 3vw, 40px); }
-.mark { width: 100%; }
-.mark text { font: 760 360px/1 var(--sans); letter-spacing: -0.05em; }
-.blocks { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: calc(100% + 160px); touch-action: pan-y; }
+.yard { position: relative; margin-top: clamp(20px, 3vw, 40px); height: clamp(300px, 34vw, 440px); border-bottom: 1px solid var(--line); }
+.blocks { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; }
+.yard-hint { position: absolute; left: 0; top: 0; font: 400 12.5px/1 var(--mono); color: var(--faint); pointer-events: none; }
 footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 0 36px; font-size: 13.5px; color: var(--faint); }
 
 .in-view { opacity: 0; transform: translateY(10px); transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
@@ -209,14 +226,16 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 .sticker svg { width: 100%; height: 100%; overflow: visible; }
 .sticker .cut path { fill: #f4f2ec; stroke: #f4f2ec; stroke-width: 9; stroke-linejoin: round; }
 .sticker.held { cursor: grabbing; transition: none; filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); z-index: 5; }
-.sticker.small { position: relative; width: 56px; margin: -6px 0 -4px -6px; }
+.sticker.small { position: relative; width: 64px; margin: -6px 0 -4px -6px; }
+.sticker .flap { filter: drop-shadow(-2px 3px 2px rgba(0,0,0,.35)); }
 .sticker.big { position: relative; width: 104px; margin-bottom: 10px; }
 @media (hover: hover) and (pointer: fine) { .sticker:not(.held):hover { filter: drop-shadow(0 10px 14px rgba(0,0,0,.5)) brightness(1.06); } }
 
 /* Bento: one frame for every tile, the picture on top and a run-in line under it */
-.bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.tile { grid-column: span 3; }
+[data-bento=live] { grid-column: span 4; } [data-bento=slider] { grid-column: span 2; }
 .tile { position: relative; border-radius: 22px; background: #0e0e10; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; display: flex; flex-direction: column; min-height: 360px; }
-.tile.wide { grid-column: span 2; }
 .tile .pic { position: relative; flex: 1; display: grid; place-items: center; padding: 28px 22px 8px; min-height: 0; }
 .tile .copy { position: relative; padding: 14px 24px 24px; font-size: 17px; line-height: 1.45; color: var(--mute); max-width: 32em; }
 .tile .copy b { color: var(--text); font-weight: 620; }
@@ -256,18 +275,18 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 .rail { position: relative; width: 86%; height: 90px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
 .track { position: relative; width: 100%; height: 8px; border-radius: 4px; background: #232327; }
 .fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #ecebe8; }
-.thumb { position: absolute; top: 50%; translate: -50% -50%; min-width: 92px; height: 56px; padding: 0 18px; border-radius: 999px; display: grid; place-items: center;
-  background: #ecebe8; color: #0a0a0b; font: 760 30px/1 var(--sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 6px #0e0e10, 0 0 0 7px #2e2e32, 0 14px 24px -8px rgba(0,0,0,.8), inset 0 0 0 3px rgba(0,0,0,.08); cursor: grab;
-  transition: scale 160ms var(--ease-out); outline: none; }
-.thumb i { position: absolute; right: -14px; top: -18px; width: 32px; height: 32px; border-radius: 50%; background: #0a0a0b; color: #ecebe8; display: grid; place-items: center;
-  font: 700 15px/1 var(--sans); font-style: normal; box-shadow: 0 0 0 4px #0e0e10, 0 0 0 5px #2e2e32; }
-.thumb.held { scale: 1.06; cursor: grabbing; }
-.thumb:focus-visible { box-shadow: 0 0 0 6px #0e0e10, 0 0 0 8px var(--text); }
+.thumb { position: absolute; top: 50%; translate: -50% -50%; width: 112px; height: 70px; cursor: grab; outline: none; border-radius: 40px; }
+.thumb .sticker { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; pointer-events: none; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
+.thumb .flap { filter: drop-shadow(-3px 4px 3px rgba(0,0,0,.35)); }
+.thumb i { position: absolute; z-index: 2; right: -6px; top: -12px; width: 32px; height: 32px; border-radius: 50%; background: #0a0a0b; color: #ecebe8; display: grid; place-items: center;
+  font: 700 15px/1 var(--sans); font-style: normal; box-shadow: 0 0 0 3px #f4f2ec; transition: opacity 160ms ease, transform 200ms var(--ease-out); }
+.thumb.held { cursor: grabbing; }
+.thumb.held i { opacity: 0; transform: scale(.8); }
+.thumb:focus-visible { box-shadow: 0 0 0 3px var(--text); }
 .env { font-size: 13px; color: var(--faint); padding: 6px 10px; border-radius: 8px; background: #141416; box-shadow: inset 0 0 0 1px var(--line); }
 
 /* 3 and 4. two cards: the pull request, and what ox learned from it */
-.card-pic { padding: 22px 22px 6px; place-items: stretch; align-content: start; }
+.card-pic { padding: 22px 22px 6px; place-items: stretch; align-content: start; width: min(100%, 400px); margin: 0 auto; }
 .card-pic.stack { display: flex; flex-direction: column; gap: 10px; }
 .card { border-radius: 20px; background: #161618; box-shadow: inset 0 0 0 1px #242427; padding: 18px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
 .pr-glyph { width: 30px; height: 30px; color: #8d8b85; margin-bottom: 6px; }
@@ -319,8 +338,8 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 .sky .screen { transition: fill 600ms ease; }
 .sky.away .screen { fill: #23232a; }
 .bento .tile.sky { grid-column: span 1; }
-@media (max-width: 980px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tile.wide { grid-column: span 2; } }
-@media (max-width: 640px) { .bento { grid-template-columns: minmax(0, 1fr); } .tile.wide { grid-column: auto; } .tile { min-height: 320px; } .live-pic { min-height: 200px; } }
+@media (max-width: 980px) { [data-bento=live], [data-bento=slider] { grid-column: span 6; } }
+@media (max-width: 640px) { .bento > .tile { grid-column: 1 / -1; } .tile { min-height: 320px; } .live-pic { min-height: 200px; } }
 @media (prefers-reduced-motion: reduce) { .sky .drift { animation: none; } .sky .cloud, .sticker, .ring-on { transition: none; } }
 @media (max-width: 900px) {
   .open, .flow, .memory, .run { grid-template-columns: minmax(0, 1fr); }
@@ -334,7 +353,6 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
   .row-icons .appicon { --s: 38px; } .row-icons .appicon.ox-icon { --s: 62px; margin: 0 2px 6px; }
   .row-icons .appicon:nth-child(6), .row-icons .term-icon { display: none; }
   .yours { left: -46px; top: -24px; font-size: 13px; }
-  .ox .sticker { scale: .62; }
   .get code { font-size: 12.5px; }
   .apps-grid { grid-template-columns: 1fr; }
   .app { border-right: 0; border-bottom: 1px solid var(--line); }
@@ -385,32 +403,37 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     </g>
     <rect x=".75" y=".75" width="98.5" height="98.5" rx="22.3" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>
   </symbol>
-  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></symbol>
-  <symbol id="i-telegram" viewBox="0 0 24 24"><path fill="currentColor" d="M21.4 4.2 2.9 11.3c-1.2.5-1.2 1.2 0 1.6l4.6 1.4 1.8 5.4c.2.6.4.8.8.8.4 0 .6-.2.9-.4l2.2-2.2 4.6 3.4c.8.5 1.4.2 1.6-.8l3-14.3c.3-1.3-.5-1.9-1.4-1.5ZM9.6 14.2l8.6-5.4c.4-.3.8-.1.5.2l-7.1 6.4-.3 3.2-1.7-4.4Z"/></symbol>
-  <symbol id="i-discord" viewBox="0 0 24 24"><path fill="currentColor" d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.3 15.3 0 0 0-5.4 0L8.8 4a16.6 16.6 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.8a16.7 16.7 0 0 0 5.1 2.6l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3a11.9 11.9 0 0 0 10.8 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.6 16.6 0 0 0 5.1-2.6c.4-4.4-.7-8.2-3-11.5ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></symbol>
-  <symbol id="i-slack" viewBox="0 0 24 24"><g fill="currentColor"><rect x="7.6" y="2" width="3.6" height="11" rx="1.8"/><rect x="12.8" y="11" width="3.6" height="11" rx="1.8"/><rect x="11" y="7.6" width="11" height="3.6" rx="1.8"/><rect x="2" y="12.8" width="11" height="3.6" rx="1.8"/></g></symbol>
-  <symbol id="i-whatsapp" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.4 9.4 0 0 0-8.1 14.2L2.6 21.5l4.9-1.3A9.4 9.4 0 1 0 12 2.5Zm0 17.1c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A7.7 7.7 0 1 1 12 19.6Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.3 6.3 0 0 1-3.1-2.7c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.7-1.7c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.3Z"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+  <symbol id="i-telegram" viewBox="0 0 24 24"><path fill="currentColor" d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></symbol>
+  <symbol id="i-discord" viewBox="0 0 24 24"><path fill="currentColor" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></symbol>
+  <symbol id="i-slack" viewBox="0 0 122.8 122.8"><g fill="currentColor"><path d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z"/><path d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"/><path d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z"/><path d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z"/></g></symbol>
+  <symbol id="i-whatsapp" viewBox="0 0 24 24"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></symbol>
+  <symbol id="i-telegram-plane" viewBox="4.2 5.6 14.6 14.6"><path fill="currentColor" d="M16.906 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></symbol>
+  <symbol id="b-slack" viewBox="0 0 122.8 122.8"><path fill="#e01e5a" d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z"/><path fill="#36c5f0" d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"/><path fill="#2eb67d" d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z"/><path fill="#ecb22e" d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z"/></symbol>
 </svg>
 
 <header class="top">
-  <div class="wrap">
-    <a class="brand" href="#" rel="home" aria-label="ox, home"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg>ox</a>
-    <nav aria-label="Sections">
-      <a href="#how">How it works</a>
-      <a href="#memory">Memory</a>
-      <a href="#apps">Chat apps</a>
-      <a href="#run">Run it</a>
-    </nav>
-    <a class="btn" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
-  </div>
+  <nav class="island" aria-label="ox">
+    <svg class="island-ring" aria-hidden="true"><path class="ring-track"/><path class="ring-run" pathLength="100"/></svg>
+    <a class="island-logo" href="#" rel="home" aria-label="ox, home"><svg aria-hidden="true"><use href="#logo"/></svg></a>
+    <span class="island-text"><b>ox</b><small id="where">Text a bug, get a pull request</small></span>
+    <span class="island-links">
+      <a href="#how">How</a><a href="#memory">Memory</a><a href="#apps">Apps</a><a href="#run">Run</a>
+    </span>
+    <a class="island-gh" href="https://github.com/ishyverma/ox" aria-label="ox on GitHub"><svg aria-hidden="true"><use href="#i-github"/></svg></a>
+  </nav>
 </header>
 
 <main>
 <section class="wrap open" aria-labelledby="title">
   <div class="row-icons" aria-hidden="true">
-    <span class="appicon" style="--bg:#2aa3e0;--tilt:-8deg"><svg aria-hidden="true"><use href="#i-telegram"/></svg></span><span class="appicon" style="--bg:#5865f2;--tilt:5deg"><svg aria-hidden="true"><use href="#i-discord"/></svg></span><span class="appicon" style="--bg:#e0457b;--tilt:-4deg"><svg aria-hidden="true"><use href="#i-slack"/></svg></span>
-    <span class="appicon ox-icon" style="--tilt:3deg"><svg><use href="#logo"/></svg><i class="yours">yours<svg viewBox="0 0 60 40"><path d="M4 8c18-6 34 0 42 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M38 24l8 5 2-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span>
-    <span class="appicon" style="--bg:#25c26a;--tilt:-6deg"><svg aria-hidden="true"><use href="#i-whatsapp"/></svg></span><span class="appicon" style="--bg:#2d2d32;--tilt:7deg"><svg aria-hidden="true"><use href="#i-github"/></svg></span><span class="appicon term-icon" style="--bg:#151517;--tilt:-3deg"><b>&gt;_</b></span>
+    <span class="appicon" style="--bg:linear-gradient(180deg,#37aee2,#1e96c8);--tilt:-8deg;--i:0"><svg><use href="#i-telegram-plane"/></svg></span>
+    <span class="appicon" style="--bg:#5865f2;--tilt:5deg;--i:1"><svg><use href="#i-discord"/></svg></span>
+    <span class="appicon" style="--bg:#ffffff;--tilt:-4deg;--i:2"><svg class="full"><use href="#b-slack"/></svg></span>
+    <span class="appicon ox-icon" style="--tilt:3deg;--i:3"><svg><use href="#logo"/></svg><i class="yours">yours<svg viewBox="0 0 60 40"><path d="M4 8c18-6 34 0 42 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M38 24l8 5 2-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span>
+    <span class="appicon" style="--bg:linear-gradient(180deg,#5ff47c,#1fb851);--tilt:-6deg;--i:4"><svg><use href="#i-whatsapp"/></svg></span>
+    <span class="appicon" style="--bg:#24292f;--tilt:7deg;--i:5"><svg><use href="#i-github"/></svg></span>
+    <span class="appicon term-icon" style="--bg:#151517;--tilt:-3deg;--i:6"><b>&gt;_</b></span>
   </div>
   <h1 id="title">
     <span class="l1">Text a <button type="button" class="hl" data-swap="bug|typo|flaky test|TODO|crash"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4.5 7.6 3.1l1-1L10.4 4a5 5 0 0 1 3.2 0l1.8-1.9 1 1L15 4.5A5 5 0 0 1 17 8h3v2h-3v2h3v2h-3a5 5 0 0 1-10 0H4v-2h3v-2H4V8h3a5 5 0 0 1 2-3.5ZM11 10v6h2v-6z"/></svg><span>bug</span></button> to ox</span>
@@ -424,18 +447,6 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     <button type="button" class="btn solid" id="clone-copy">Copy</button>
   </form>
   <p class="small-print"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.6V3a1 1 0 0 1 1-1h5.6l5.7 5.7a1 1 0 0 1 0 1.4l-5.2 5.2a1 1 0 0 1-1.4 0z" fill="#8d8d93"/><circle cx="5.2" cy="5.2" r="1.3" fill="#0a0a0b"/></svg>Free and open source. You bring an Anthropic key; it stops at five dollars a day.</p>
-  <figure class="ox" style="margin:0">
-    <canvas id="ox" role="img" aria-label="The ox, drawn in characters. Point at it to see it in pixels."></canvas>
-    <figcaption>point at it, and move the stickers</figcaption>
-    <div class="stickers" aria-hidden="true">
-      <span class="sticker" style="left:6%;top:8%;width:116px" data-shape="bubble" data-color="#8b6cf6" data-side="#5b3fc4" data-tilt="-10" data-glyph="<text x='50' y='52' text-anchor='middle' font-family='Figtree, system-ui' font-weight='800' font-size='20' fill='#fff'>fix it</text>"></span>
-      <span class="sticker" style="right:8%;top:4%;width:100px" data-shape="seal" data-color="#f0845a" data-side="#b9542f" data-tilt="12" data-glyph="<text x='50' y='61' text-anchor='middle' font-family='Figtree, system-ui' font-weight='800' font-size='30' fill='#fff'>+1</text>"></span>
-      <span class="sticker" style="left:12%;bottom:10%;width:96px" data-shape="disc" data-color="#2fb67a" data-side="#1c7d52" data-tilt="8" data-glyph="<g fill='none' stroke='#fff' stroke-width='6' stroke-linecap='round'><circle cx='36' cy='30' r='7'/><circle cx='36' cy='70' r='7'/><circle cx='66' cy='70' r='7'/><path d='M36 37v26M66 63V48a10 10 0 0 0-10-10H46'/></g>"></span>
-      <span class="sticker" style="right:4%;top:44%;width:84px" data-shape="bolt" data-color="#f5c843" data-side="#bf8f1c" data-tilt="-6"></span>
-      <span class="sticker" style="right:22%;bottom:4%;width:90px" data-shape="disc" data-color="#f1b93a" data-side="#b9831a" data-tilt="-14" data-glyph="<circle cx='50' cy='50' r='31' fill='none' stroke='#fff' stroke-width='3' opacity='.55'/><text x='50' y='61' text-anchor='middle' font-family='Figtree, system-ui' font-weight='800' font-size='30' fill='#fff'>$5</text>"></span>
-      <span class="sticker" style="left:2%;top:46%;width:88px" data-shape="lock" data-color="#f28fb0" data-side="#b7577a" data-tilt="-8"></span>
-    </div>
-  </figure>
 </section>
 <canvas class="rule" data-dither="rise" aria-hidden="true"></canvas>
 
@@ -531,7 +542,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
           <div class="rail">
             <div class="track"><div class="fill"></div></div>
             <div class="thumb" role="slider" tabindex="0" aria-label="Daily budget in dollars" aria-valuemin="1" aria-valuemax="20" aria-valuenow="5">
-              <span data-num>5</span><i aria-hidden="true">$</i>
+              <span class="sticker" aria-hidden="true" data-shape="pill" data-box="-8 14 116 72" data-color="#ecebe8" data-side="#8f8e89" data-nohover data-glyph="<text x='50' y='61' text-anchor='middle' font-family='Figtree, system-ui' font-weight='800' font-size='32' fill='#0a0a0b'>5</text>"></span><i aria-hidden="true">$</i>
             </div>
           </div>
           <code class="env" data-says>OX_DAILY_BUDGET=5</code>
@@ -566,40 +577,13 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
             </div>
           </div>
           <div class="card slim">
-            <span class="faces" aria-hidden="true"><i style="--bg:#2aa3e0"><svg><use href="#i-telegram"/></svg></i><i style="--bg:#5865f2"><svg><use href="#i-discord"/></svg></i><i style="--bg:#e0457b"><svg><use href="#i-slack"/></svg></i><i style="--bg:#25c26a"><svg><use href="#i-whatsapp"/></svg></i></span>
+            <span class="faces" aria-hidden="true"><i style="--bg:#2aa3e0"><svg><use href="#i-telegram"/></svg></i><i style="--bg:#5865f2"><svg><use href="#i-discord"/></svg></i><i style="--bg:#4a154b"><svg><use href="#i-slack"/></svg></i><i style="--bg:#25c26a"><svg><use href="#i-whatsapp"/></svg></i></span>
             <span class="slim-text"><b>Answers only you</b><small>one owner on each app</small></span>
           </div>
         </div>
         <p class="copy"><b>It keeps score.</b> Merge the pull request and watch the note it came from.</p>
       </article>
 
-      <article class="tile sky" data-bento="cloud">
-        <svg class="scene" viewBox="0 0 640 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c57d6"/><stop offset=".55" stop-color="#7fa6f2"/><stop offset=".85" stop-color="#f3d7a6"/></linearGradient>
-            <radialGradient id="sun" cx=".12" cy=".86" r=".5"><stop offset="0" stop-color="#ffe7a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe7a8" stop-opacity="0"/></radialGradient>
-            <radialGradient id="puff" cx=".42" cy=".32" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#eef1f8"/><stop offset="1" stop-color="#b9c4dc"/></radialGradient>
-            <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b8a3c"/><stop offset="1" stop-color="#1d3417"/></linearGradient>
-            <pattern id="shade" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="#0d1a0b" opacity=".55"/></pattern>
-          </defs>
-          <rect width="640" height="300" fill="url(#sky)"/>
-          <rect width="640" height="300" fill="url(#sun)"/>
-          <path d="M-20 250 Q320 170 660 250 V320 H-20Z" fill="url(#hill)"/>
-          <ellipse class="shadow" cx="300" cy="238" rx="120" ry="14" fill="url(#shade)"/>
-          <g class="cloud"><g class="drift">
-            <circle cx="232" cy="128" r="30" fill="url(#puff)"/><circle cx="270" cy="102" r="44" fill="url(#puff)"/>
-            <circle cx="322" cy="88" r="52" fill="url(#puff)"/><circle cx="372" cy="106" r="40" fill="url(#puff)"/>
-            <circle cx="404" cy="132" r="26" fill="url(#puff)"/><circle cx="260" cy="140" r="34" fill="url(#puff)"/>
-            <circle cx="318" cy="142" r="40" fill="url(#puff)"/><circle cx="370" cy="144" r="32" fill="url(#puff)"/>
-          </g></g>
-          <g class="laptop" transform="translate(-130 26)" fill="none" stroke="#f4f2ec" stroke-width="2" stroke-linejoin="round">
-            <path class="screen" d="M470 186 l52 -10 l0 -40 l-52 10z" fill="#0c0c0e"/>
-            <path d="M462 194 l66 -13 l16 9 l-66 13z" fill="#16161a"/>
-            <text class="glow" x="482" y="170" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="#f4f2ec" stroke="none" transform="skewY(-11)" transform-origin="482 170">ox ▍</text>
-          </g>
-        </svg>
-        <p class="copy"><b>Not in the cloud.</b> It runs on your laptop and talks only to GitHub and the model. Point at the cloud.</p>
-      </article>
 
     </div>
   </div>
@@ -612,9 +596,9 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
       <p>Turn on any of them. Each one answers only you, and ignores everyone else without replying.</p>
     </header>
     <div class="apps-grid">
-      <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#2aa3e0" data-side="#18739f" data-tilt="-8" data-glyph="<g color='#fff'><use href='#i-telegram' x='25' y='25' width='50' height='50'/></g>"></span><h3>Telegram</h3><p>A bot from @BotFather. Reply to any message to carry on.</p><code>/status</code></div>
+      <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#2aa3e0" data-side="#18739f" data-tilt="-8" data-glyph="<g color='#fff'><use href='#i-telegram-plane' x='24' y='26' width='50' height='50'/></g>"></span><h3>Telegram</h3><p>A bot from @BotFather. Reply to any message to carry on.</p><code>/status</code></div>
       <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#5865f2" data-side="#3a43b5" data-tilt="6" data-glyph="<g color='#fff'><use href='#i-discord' x='25' y='25' width='50' height='50'/></g>"></span><h3>Discord</h3><p>Direct messages to your bot. It reads nothing else.</p><code>/memory</code></div>
-      <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#e0457b" data-side="#a12a56" data-tilt="-4" data-glyph="<g color='#fff'><use href='#i-slack' x='25' y='25' width='50' height='50'/></g>"></span><h3>Slack</h3><p>Your own app, each task in one thread. No public URL needed.</p><code>!status</code></div>
+      <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#f6f5f1" data-side="#bdbbb5" data-tilt="-4" data-glyph="<use href='#b-slack' x='27' y='27' width='46' height='46'/>"></span><h3>Slack</h3><p>Your own app, each task in one thread. No public URL needed.</p><code>!status</code></div>
       <div class="app"><span class="sticker small" aria-hidden="true" data-shape="disc" data-color="#25c26a" data-side="#178a48" data-tilt="9" data-glyph="<g color='#fff'><use href='#i-whatsapp' x='25' y='25' width='50' height='50'/></g>"></span><h3>WhatsApp</h3><p>Meta's Cloud API through a tunnel. Unsigned messages are refused.</p><code>/repos</code></div>
     </div>
   </div>
@@ -655,23 +639,14 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     <a class="btn solid" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
   </div>
   <div class="yard">
-    <svg class="mark" id="mark" viewBox="0 0 1000 380" role="img" aria-label="ox">
-      <defs>
-        <radialGradient id="soft"><stop offset="55%" stop-color="#000"/><stop offset="100%" stop-color="#fff"/></radialGradient>
-        <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="380">
-          <rect width="1000" height="380" fill="#fff"/>
-          <circle class="hole" cx="-400" cy="200" r="170" fill="url(#soft)"/>
-        </mask>
-      </defs>
-      <text x="500" y="320" text-anchor="middle" fill="none" stroke="#ecebe8" stroke-width="2" stroke-dasharray="7 5">ox</text>
-      <text x="500" y="320" text-anchor="middle" fill="#ecebe8" mask="url(#cut)">ox</text>
-    </svg>
-    <canvas class="blocks" id="blocks" aria-label="A pile of blocks. Drag them, or click to drop another." role="img"></canvas>
+    <canvas class="blocks" id="blocks" aria-label="A pile of bricks. Drag one to stack it, or click empty space to drop another." role="img"></canvas>
+    <p class="yard-hint">Drag a brick to build. Click for another.</p>
   </div>
   <footer><span>Open source, Apache-2.0.</span><span>Figtree under the <a href="OFL.txt">SIL Open Font License</a>. Physics by matter.js (MIT).</span></footer>
 </section>
 </main>
 
+<script type="importmap">{ "imports": { "torph": "./vendor/torph/index.mjs", "torph/plugins/blur": "./vendor/torph/plugins/blur.mjs" } }</script>
 <script src="fx.js"></script>
 <script src="rig.js"></script>
 <script src="terminal.js"></script>
@@ -680,9 +655,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 <script>
 (function () {
   var fx = window.oxfx;
-  fx.asciiOx(document.getElementById("ox"));
   fx.metalCards(Array.prototype.slice.call(document.querySelectorAll(".note.metal")));
-  fx.wordmark(document.getElementById("mark"));
   fx.stickers(Array.prototype.slice.call(document.querySelectorAll(".sticker")));
   fx.bento(document.querySelector(".bento"));
 
@@ -739,24 +712,6 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     navigator.clipboard.writeText("git clone https://github.com/ishyverma/ox").then(function () { cc.textContent = "Copied"; setTimeout(function () { cc.textContent = "Copy"; }, 1500); });
   });
 
-  // The highlighted words: each press swaps to the next one, out and back in.
-  Array.prototype.forEach.call(document.querySelectorAll(".hl[data-swap]"), function (hl) {
-    var words = hl.getAttribute("data-swap").split("|"), icons = (hl.getAttribute("data-icons") || "").split("|"), i = 0;
-    var label = hl.querySelector("span"), use = hl.querySelector("use");
-    hl.setAttribute("aria-label", words[0] + ", press to swap");
-    hl.addEventListener("click", function () {
-      i = (i + 1) % words.length;
-      if (fx.still) { label.textContent = words[i]; if (use && icons[i]) use.setAttribute("href", "#" + icons[i]); return; }
-      hl.classList.add("swapping");
-      setTimeout(function () {
-        label.textContent = words[i];
-        if (use && icons[i]) use.setAttribute("href", "#" + icons[i]);
-        hl.setAttribute("aria-label", words[i] + ", press to swap");
-        hl.classList.remove("swapping");
-      }, 150);
-    });
-  });
-
   // The terminal's screen: FaultyTerminal from React Bits, in grey, quiet until you click it.
   if (window.faultyTerminal) {
     window.faultyTerminal(document.querySelector("#term .crt"), {
@@ -766,15 +721,69 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     });
   }
 
-  // The pile of blocks at the foot, and the wordmark still answers the pointer through it.
-  if (window.oxBlocks) {
-    var pileCanvas = document.getElementById("blocks"), markSvg = document.getElementById("mark");
-    window.oxBlocks(pileCanvas, markSvg);
-    ["pointermove", "pointerleave"].forEach(function (n) {
-      pileCanvas.addEventListener(n, function (e) { markSvg.dispatchEvent(new PointerEvent(n, { clientX: e.clientX, clientY: e.clientY })); });
-    });
+  // The bricks at the foot.
+  if (window.oxBlocks) window.oxBlocks(document.getElementById("blocks"));
+
+  // The island: a line runs round its rim as you read down the page.
+  var island = document.querySelector(".island"), track = island.querySelector(".ring-track"), run = island.querySelector(".ring-run");
+  function rim() {
+    var w = island.offsetWidth + 10, h = island.offsetHeight + 10, r = h / 2, i = 2.5;
+    var d = "M" + (w / 2) + " " + i + "H" + (w - r) + "A" + (r - i) + " " + (r - i) + " 0 0 1 " + (w - r) + " " + (h - i) +
+      "H" + r + "A" + (r - i) + " " + (r - i) + " 0 0 1 " + r + " " + i + "Z";
+    island.querySelector(".island-ring").setAttribute("viewBox", "0 0 " + w + " " + h);
+    track.setAttribute("d", d); run.setAttribute("d", d);
   }
+  function progress() {
+    var max = document.documentElement.scrollHeight - innerHeight;
+    var pct = max > 0 ? Math.min(100, (scrollY / max) * 100) : 0;
+    run.style.strokeDasharray = pct.toFixed(2) + " 100"; run.style.opacity = pct < 0.5 ? "0" : "1";
+  }
+  rim(); progress();
+  new ResizeObserver(rim).observe(island);
+  addEventListener("scroll", progress, { passive: true });
 })();
+</script>
+<script type="module">
+// Words that change morph letter by letter with torph (MIT, vendor/torph).
+import { TextMorph } from "torph";
+import { blur } from "torph/plugins/blur";
+
+document.querySelectorAll(".hl[data-swap]").forEach((hl) => {
+  const words = hl.dataset.swap.split("|"), icons = (hl.dataset.icons || "").split("|");
+  const label = hl.querySelector("span"), use = hl.querySelector("use");
+  const morph = new TextMorph({ element: label, plugins: [blur()] });
+  morph.update(words[0]);
+  let i = 0;
+  hl.setAttribute("aria-label", words[0] + ", press to swap");
+  hl.addEventListener("click", () => {
+    i = (i + 1) % words.length;
+    morph.update(words[i]);
+    if (use && icons[i]) {
+      hl.classList.add("swapping");
+      setTimeout(() => { use.setAttribute("href", "#" + icons[i]); hl.classList.remove("swapping"); }, 140);
+    }
+    hl.setAttribute("aria-label", words[i] + ", press to swap");
+  });
+});
+
+// The island says where you are on the page.
+const where = document.getElementById("where");
+const say = new TextMorph({ element: where, plugins: [blur()] });
+say.update(where.textContent);
+const names = new Map([["title", "Text a bug, get a pull request"]]);
+document.querySelectorAll("main section").forEach((sec) => {
+  const h = sec.querySelector("h1, h2");
+  if (h) names.set(sec.id || h.id, sec.id === "" && h.id === "title" ? names.get("title") : h.textContent.trim());
+});
+const seen = new IntersectionObserver((entries) => {
+  entries.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const h = e.target.querySelector("h1, h2");
+    const text = names.get(e.target.id || (h && h.id)) || "";
+    if (text) say.update(text);
+  });
+}, { rootMargin: "-45% 0px -50% 0px" });
+document.querySelectorAll("main section").forEach((sec) => seen.observe(sec));
 </script>
 </body>
 </html>
