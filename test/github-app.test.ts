@@ -35,6 +35,17 @@ describe("GitHub App", () => {
     expect(await connectRoute(new URL("http://localhost/api/overview"), app, config, undefined)).toBeUndefined();
   });
 
+  it("starts over only from its own form, never from a plain link", async () => {
+    const config = loadConfig({});
+    let forgot = 0;
+    const app = { ready: false, app: { slug: "ox-agent-x" }, forget: () => void (forgot += 1), installUrl: () => "https://github.com/apps/ox-agent-x/installations/new" } as unknown as GitHubApp;
+    const viaGet = await connectRoute(new URL("http://localhost/connect/github/reset"), app, config, undefined, "GET");
+    const forged = await connectRoute(new URL("http://localhost/connect/github/reset"), app, config, undefined, "POST", "state=forged");
+    expect(viaGet?.location).toBe("/connect/github");
+    expect(forged?.location).toBe("/connect/github");
+    expect(forgot).toBe(0);
+  });
+
   it("adds the installation's repositories and drops removed ones, keeping OX_REPOS", async () => {
     const config = loadConfig({ OX_REPOS: "me/site" });
     let names = ["me/dply", "me/ox"];

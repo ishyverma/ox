@@ -12,7 +12,7 @@
  * you). Delete it to disconnect.
  */
 import { createSign, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -32,6 +32,9 @@ export interface AppFile {
 export const APP_FILE = process.env.OX_GITHUB_APP?.trim() || join(homedir(), ".ox", "github-app.json");
 
 /** What GitHub is asked to create: the least ox needs, and no webhook (ox polls). */
+/** What ox needs to do its work; an app made before one of these was added is missing it. */
+export const NEEDED: Record<string, string> = { contents: "write", pull_requests: "write", issues: "write", workflows: "write" };
+
 export function manifest(port: number, name: string): Record<string, unknown> {
   const base = `http://localhost:${port}`;
   return {
@@ -44,7 +47,7 @@ export function manifest(port: number, name: string): Record<string, unknown> {
     setup_on_update: true,
     public: false,
     // Workflows: GitHub refuses any push that touches .github/workflows without it, and fixing CI often does.
-    default_permissions: { contents: "write", pull_requests: "write", issues: "write", workflows: "write", metadata: "read" },
+    default_permissions: { ...NEEDED, metadata: "read" },
     default_events: [],
   };
 }
@@ -132,6 +135,22 @@ export class GitHubApp {
     const file: AppFile = { appId: app.id, slug: app.slug, name: app.name, privateKey: app.pem, htmlUrl: app.html_url };
     this.write(file);
     return file;
+  }
+
+  /** What the app may do, as GitHub has it: permissions can only be changed on GitHub's site. */
+  async permissions(): Promise<Record<string, string>> {
+    const file = this.file;
+    if (!file) return {};
+    const app = await this.call<{ permissions?: Record<string, string> }>("/app", appJwt(file.appId, file.privateKey));
+    return app.permissions ?? {};
+  }
+
+  /** Forgets this app, keeping a copy beside it, so the next sign-in makes a fresh one. */
+  forget(): void {
+    if (!this.file || !existsSync(this.path)) return;
+    renameSync(this.path, `${this.path}.${Date.now()}.old`);
+    this.file = undefined;
+    this.cached = undefined;
   }
 
   /** Where to send the owner to choose repositories. */

@@ -37,7 +37,8 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   }
 
   // Connect GitHub: the manifest form, and where GitHub sends the browser back.
-  const connect = await connectRoute(url, demo ? undefined : services.githubApp, services.config, services.onGitHubConnected).catch((error: unknown) => ({
+  const form = request.method === "POST" && url.pathname.startsWith("/connect/") ? await body(request) : "";
+  const connect = await connectRoute(url, demo ? undefined : services.githubApp, services.config, services.onGitHubConnected, request.method ?? "GET", form).catch((error: unknown) => ({
     status: 500,
     html: `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;background:#0a0a0b;color:#ecebe8;padding:40px">That didn't work: ${String(error instanceof Error ? error.message : error).replace(/[<>&]/g, "")}. <a style="color:#ecebe8" href="/connect/github">Try again</a>.</body>`,
   }));
@@ -200,4 +201,16 @@ function tally(values: readonly string[]): Record<string, number> {
 function send(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   response.end(JSON.stringify(body));
+}
+
+/** A small form body, capped: the only POST the dashboard takes is a one-field form. */
+function body(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    let text = "";
+    request.on("data", (chunk: Buffer) => {
+      if (text.length < 4096) text += chunk.toString("utf8");
+    });
+    request.on("end", () => resolve(text));
+    request.on("error", () => resolve(""));
+  });
 }

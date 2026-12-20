@@ -132,7 +132,7 @@ async function main(): Promise<void> {
   sweeper.unref();
 
   const deps: Deps = { services, queue, config };
-  await Promise.all(
+  const listening = Promise.all(
     channels.map((channel) =>
       channel.listen(async (message) => {
         try {
@@ -145,12 +145,19 @@ async function main(): Promise<void> {
       }, stopping.signal),
     ),
   );
+  // Once asked to stop, give the chat apps' long polls five seconds, not thirty.
+  await Promise.race([
+    listening,
+    new Promise<void>((done) => stopping.signal.addEventListener("abort", () => setTimeout(done, 5000).unref(), { once: true })),
+  ]);
 
   // A task mid-push shouldn't die because you pressed Ctrl-C.
   await queue.settle();
   stopServer();
   db.close();
   console.log("Stopped.");
+  // Everything that matters has finished; a poll still hanging up shouldn't keep the process alive.
+  process.exit(0);
 }
 
 interface Deps {

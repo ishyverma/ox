@@ -7,7 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import type { Config } from "./config.js";
-import { appName, manifest, type GitHubApp } from "./github-app.js";
+import { appName, manifest, NEEDED, type GitHubApp } from "./github-app.js";
 
 /** The token to use for each call: the app's when it is connected, else the configured one. */
 export function githubAuth(app: GitHubApp, config: Config): () => Promise<string> {
@@ -96,6 +96,8 @@ export async function connectRoute(
   app: GitHubApp | undefined,
   config: Config,
   onConnected: (() => Promise<void>) | undefined,
+  method = "GET",
+  form = "",
 ): Promise<{ status: number; html?: string; location?: string } | undefined> {
   if (!url.pathname.startsWith("/connect/github")) return undefined;
   if (!app) return { status: 404, html: page("Not here", "<h1>Not in the demo</h1><p>Run <b>ox serve</b> to connect GitHub.</p>") };
@@ -111,6 +113,15 @@ export async function connectRoute(
     return { status: 302, location: app.installUrl()! };
   }
 
+  // Start over with a fresh app. A POST carrying a state this page handed out, so no other site can do it.
+  if (url.pathname === "/connect/github/reset") {
+    const state = new URLSearchParams(form).get("state") ?? "";
+    if (method !== "POST" || !states.has(state)) return { status: 302, location: "/connect/github" };
+    states.delete(state);
+    app.forget();
+    return { status: 302, location: "/connect/github" };
+  }
+
   if (url.pathname === "/connect/github/installed") {
     const id = Number(url.searchParams.get("installation_id"));
     if (!Number.isInteger(id) || id <= 0) return { status: 302, location: "/connect/github" };
@@ -123,6 +134,26 @@ export async function connectRoute(
   if (app.ready) {
     const names = Object.values(config.repos).map((link) => link.replace("https://github.com/", ""));
     const done = url.searchParams.get("done") === "1";
+    // An app made before ox needed something can't be given it from here: say so, and offer both ways out.
+    const has = await app.permissions().catch(() => ({}) as Record<string, string>);
+    const missing = Object.keys(NEEDED).filter((name) => has[name] !== "write");
+    if (missing.length > 0) {
+      const state = randomBytes(16).toString("hex");
+      states.add(state);
+      const words = missing.map((name) => name.replace("_", " ")).join(" and ");
+      return {
+        status: 200,
+        html: page(
+          "One permission missing",
+          `<h1>Your ox app needs one more permission</h1>
+<p><b>${esc(app.app!.slug)}</b> was made before ox needed <b>${esc(words)}</b>. Without it GitHub refuses some pushes, like fixes to GitHub Actions.</p>
+<ol><li>Add it on GitHub: set it to <b>Read and write</b> and save.</li><li>GitHub asks you to accept it on the installation; accept.</li></ol>
+<div class="row"><a class="btn" href="https://github.com/settings/apps/${esc(app.app!.slug)}/permissions">Add it on GitHub</a>
+<form method="post" action="/connect/github/reset"><input type="hidden" name="state" value="${state}"><button class="btn ghost" type="submit">Start over with a new app</button></form></div>
+<p style="margin-top:16px"><small>Starting over makes a fresh app with everything ox needs, and you choose the repositories again. Then delete the old app from your GitHub settings.</small></p>`,
+        ),
+      };
+    }
     return {
       status: 200,
       html: page(
