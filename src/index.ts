@@ -73,7 +73,8 @@ async function main(): Promise<void> {
   for (const channel of channels) console.log(`ox is listening on ${channel.name} as ${await channel.connect()}`);
   console.log(`  repositories: ${Object.keys(config.repos).join(", ")}`);
   console.log(`  concurrency:  ${config.concurrency}`);
-  console.log(`  daily budget: ${usd(config.dailyBudget)}`);
+  console.log(`  engine:       ${config.engine === "claude-code" ? "Claude Code (your Claude plan)" : "Messages API (ANTHROPIC_API_KEY)"}`);
+  if (config.engine === "api") console.log(`  daily budget: ${usd(config.dailyBudget)}`);
   console.log(`  database:     ${config.dbPath}`);
   const stopServer = serve(services, config.port);
   console.log(`  dashboard:    http://localhost:${config.port}`);
