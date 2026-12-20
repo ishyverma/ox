@@ -53,3 +53,20 @@ test("starts fresh each time, and only ever removes its own file", () => {
   // And the owner's database beside it is untouched.
   expect(existsSync(real)).toBe(true);
 });
+
+test("each demo task carries what the dashboard's thread shows: its notes, its chat app and any correction", () => {
+  const db = fresh();
+  seed(db);
+  const episodes = new Episodes(db);
+  const memories = new MemoryStore(db);
+  const all = episodes.recent(500);
+  for (const episode of all) {
+    expect(memories.recalledBy(episode.id).length).toBeGreaterThan(0);
+    expect(["telegram", "slack", "discord", "whatsapp"]).toContain(episodes.channelOf(episode.id));
+  }
+  const edited = all.find((episode) => episode.verdict === "merged_edited")!;
+  expect(episodes.correctionOf(edited.id)).toContain("src/cron.ts");
+  expect(episodes.correctionOf(all.find((episode) => episode.verdict === "merged_clean")!.id)).toBeUndefined();
+  // Some notes say which task taught them.
+  expect(memories.list().some((note) => all.some((episode) => episode.id === note.sourceId))).toBe(true);
+});
