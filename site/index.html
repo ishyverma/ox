@@ -3,297 +3,618 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ox — a coding agent that knows whether it's getting better</title>
-<meta name="description" content="Message ox from Telegram, Discord or your terminal. It opens a pull request on your repository, and learns from what you do with it. Open source, runs on your machine.">
-<meta property="og:title" content="ox — a coding agent that knows whether it's getting better">
-<meta property="og:description" content="Most agents have memory. Few can tell whether the memory is any good. ox grades itself against what happens to its pull requests.">
-<meta property="og:image" content="dashboard-light.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23ea5a28'/%3E%3Cpath d='M8 16 16 8M10 8h6v6' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>ox — message a bug, get a pull request</title>
+<meta name="description" content="ox is an open-source coding agent that runs on your laptop. Text it on Telegram, Discord, Slack or WhatsApp; it opens a pull request and learns from what you merge.">
+<link rel="stylesheet" href="font.css">
 <style>
-  :root {
-    --bg: #efefed; --panel: #ffffff; --well: #f6f6f4; --ink: #141414; --mute: #6f6d68; --faint: #a3a19b;
-    --line: #e6e5e1; --strong: #161616; --on-strong: #fff;
-    --accent: #ea5a28; --accent-2: #f5814f; --accent-soft: #fde9df;
-    --good: #1f9d63; --good-soft: #e2f4ea; --bad: #e0483e; --bad-soft: #fde6e3; --warn: #c98a07; --warn-soft: #fbf0d6;
-    --shadow: 0 1px 2px rgba(20,20,20,.04), 0 10px 40px rgba(20,20,20,.06);
-    --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0e0e10; --panel: #18181b; --well: #202024; --ink: #f2f1ee; --mute: #a19f99; --faint: #6c6a66;
-      --line: #2a2a2f; --strong: #f2f1ee; --on-strong: #141414;
-      --accent-soft: #3a1f14; --good-soft: #13291f; --bad-soft: #321716; --warn-soft: #2f2611;
-      --shadow: none;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 17px/1.6 "Inter", ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-         -webkit-font-smoothing: antialiased; }
-  a { color: inherit; }
-  img { display: block; max-width: 100%; }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+:root {
+  --paper: #faf8f3; --ink: #141210; --mute: #5f5950; --line: #e4dfd4; --soft: #f1ede4;
+  --blue: #3456df; --blue-soft: #e6ebff; --hide: #a8502a; --horn: #f4e7c9; --muzzle: #eccaa4; --ring: #d9a21b;
+  --green: #2c8a4b; --red: #c23b2a; --amber: #9a6416;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: "Figtree", system-ui, sans-serif;
+  --wide: min(1240px, 100% - 2 * clamp(20px, 4vw, 48px));
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--mono); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+img, svg { display: block; }
+.wrap { width: var(--wide); margin-inline: auto; }
+.h { font-family: "Anybody", var(--sans); font-weight: 850; font-variation-settings: "wdth" 56; text-transform: uppercase; line-height: .9; letter-spacing: -.005em; margin: 0; text-wrap: balance; }
+.lede { font-size: clamp(16px, 1.45vw, 19px); line-height: 1.65; max-width: 34em; margin: 0; text-wrap: pretty; }
+.mute { color: var(--mute); }
+code { font-family: var(--mono); font-size: .92em; }
 
-  /* nav */
-  header { position: sticky; top: 0; z-index: 10; padding: 16px 0; backdrop-filter: blur(14px);
-           background: color-mix(in srgb, var(--bg) 80%, transparent); }
-  .bar { display: flex; align-items: center; gap: 14px; }
-  .pill { background: var(--panel); border-radius: 999px; box-shadow: var(--shadow); display: flex; align-items: center; }
-  .brand { gap: 10px; padding: 7px 18px 7px 7px; font-weight: 650; font-size: 18px; text-decoration: none; }
-  .mark { width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; color: #fff;
-          background: linear-gradient(140deg, var(--accent-2), var(--accent)); }
-  .mark svg { width: 18px; height: 18px; }
-  nav.pill { padding: 5px; margin: 0 auto; }
-  nav a { padding: 8px 16px; border-radius: 999px; color: var(--mute); text-decoration: none; font-size: 15px; }
-  nav a:hover { color: var(--ink); background: var(--well); }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 24px;
-         border-radius: 999px; font-size: 16px; font-weight: 550; text-decoration: none; border: 0; cursor: pointer; }
-  .btn svg { width: 18px; height: 18px; }
-  .btn.dark { background: var(--strong); color: var(--on-strong); }
-  .btn.light { background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
-  .btn.small { height: 42px; padding: 0 18px; font-size: 15px; }
-  .btn:hover { filter: brightness(1.08); }
+/* Buttons: an ink outline and a hard shadow, pressed into the page on click. */
+.btn { --sh: 4px; display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border: 2px solid var(--ink); border-radius: 9px;
+  background: var(--paper); color: var(--ink); font: 500 16px/1 var(--mono); text-decoration: none; cursor: pointer;
+  box-shadow: var(--sh) var(--sh) 0 var(--ink); transition: transform .12s ease-out, box-shadow .12s ease-out; white-space: nowrap; }
+.btn:hover { transform: translate(-1px, -1px); box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 var(--ink); }
+.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); transition-duration: .05s; }
+.btn.dark { background: var(--ink); color: var(--paper); box-shadow: var(--sh) var(--sh) 0 #8b857a; }
+.btn.dark:hover { box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 #8b857a; }
+.btn svg { width: 18px; height: 18px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
 
-  /* hero */
-  .hero { text-align: center; padding: 70px 0 40px; }
-  .tag { display: inline-flex; gap: 8px; align-items: center; background: var(--panel); border-radius: 999px; padding: 6px 14px 6px 6px;
-         font-size: 14px; color: var(--mute); box-shadow: var(--shadow); }
-  .tag b { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 10px; font-weight: 600; font-size: 13px; }
-  h1 { font-size: clamp(42px, 6.4vw, 76px); line-height: 1.02; letter-spacing: -.045em; font-weight: 640; margin: 26px auto 20px; max-width: 15ch; }
-  h1 em { font-style: normal; background: linear-gradient(120deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lede { font-size: 20px; color: var(--mute); max-width: 40ch; margin: 0 auto; }
-  .ctas { display: flex; gap: 12px; justify-content: center; margin: 34px 0 14px; flex-wrap: wrap; }
-  .fine { font-size: 14px; color: var(--faint); }
+/* Top bar: ink, with a faint repeat of the ox's horns. */
+.bar { position: sticky; top: 0; z-index: 20; background-color: var(--ink); color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='30'%3E%3Cpath d='M9 18c-4 0-7-3-7-8 3 3 6 4 10 4M37 18c4 0 7-3 7-8-3 3-6 4-10 4' fill='none' stroke='%23302c27' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.bar .wrap { display: flex; align-items: center; gap: 28px; height: 72px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-right: auto; }
+.brand .mark { width: 42px; height: 42px; border-radius: 50%; background: var(--paper); display: grid; place-items: center; overflow: hidden; }
+.brand .mark svg { width: 38px; height: 38px; margin-top: 4px; }
+.brand b { font: 900 34px/1 "Anybody", var(--sans); font-variation-settings: "wdth" 100; letter-spacing: -.02em; }
+.bar nav { display: flex; gap: 26px; }
+.bar nav a { font: 800 21px/1 "Anybody", var(--sans); font-variation-settings: "wdth" 58; text-transform: uppercase; text-decoration: none; opacity: .92; }
+.bar nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+.bar .btn { --sh: 3px; padding: 9px 16px; font-size: 15px; border-color: var(--paper); box-shadow: 3px 3px 0 #6d675e; }
 
-  .frame { margin: 54px auto 0; background: var(--panel); padding: 10px; border-radius: 30px; box-shadow: var(--shadow); }
-  .frame img { border-radius: 22px; width: 100%; }
-  .shot.dark { display: none; }
-  /* After the rule above on purpose: same specificity, so the later one wins. */
-  @media (prefers-color-scheme: dark) {
-    .shot.light { display: none; }
-    .shot.dark { display: block; }
-  }
-  .caption { text-align: center; font-size: 14px; color: var(--faint); margin-top: 14px; }
+/* Opening */
+.open { padding: clamp(48px, 8vw, 104px) 0 0; }
+.open h1 { font-size: clamp(38px, 9.2vw, 136px); }
+.open h1 span { display: block; }
+.open .row { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; margin-top: clamp(26px, 3vw, 40px); }
+.open .actions { display: flex; gap: 18px; flex-wrap: wrap; }
+.channels { display: flex; gap: clamp(22px, 4vw, 56px); align-items: center; margin: clamp(36px, 4.5vw, 56px) 0 clamp(36px, 4vw, 52px); color: #77706a; flex-wrap: wrap; }
+.channels span { display: inline-flex; align-items: center; gap: 10px; font: 700 clamp(20px, 2vw, 26px)/1 var(--sans); letter-spacing: -.01em; }
+.channels svg { width: 26px; height: 26px; }
+.channels .and { font: 400 15px/1 var(--mono); color: var(--mute); }
 
-  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 60px 0 0; }
-  .fact { background: var(--panel); border-radius: 22px; padding: 20px; box-shadow: var(--shadow); }
-  .fact b { display: block; font-size: 30px; letter-spacing: -.03em; font-weight: 650; }
-  .fact span { color: var(--mute); font-size: 15px; }
+/* The stage: the sample session, framed in ink, with halftone behind it. */
+.stage { position: relative; padding-bottom: clamp(30px, 4vw, 60px); }
+.stage::before, .stage::after { content: ""; position: absolute; z-index: 0; top: 8%; bottom: 16%; width: 9%;
+  background: radial-gradient(circle, var(--ink) 1.25px, transparent 1.7px) 0 0 / 7px 7px; border: 2px solid var(--ink); }
+.stage::before { left: -4%; transform: skewY(-4deg); -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent); mask-image: linear-gradient(90deg, #000 30%, transparent); }
+.stage::after { right: -4%; transform: skewY(4deg); -webkit-mask-image: linear-gradient(-90deg, #000 30%, transparent); mask-image: linear-gradient(-90deg, #000 30%, transparent); }
+.frame { position: relative; z-index: 1; border: 3px solid var(--ink); border-radius: 4px; background: var(--paper); padding: 10px; box-shadow: 10px 10px 0 var(--ink); }
+.caption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 26px; font-size: 14px; color: var(--mute); }
+.caption button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
 
-  section { padding: 100px 0 0; }
-  .kicker { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 650; }
-  h2 { font-size: clamp(32px, 4.2vw, 50px); line-height: 1.06; letter-spacing: -.035em; font-weight: 630; margin: 12px 0 16px; max-width: 20ch; }
-  .intro { color: var(--mute); max-width: 58ch; font-size: 18px; margin: 0; }
+/* The app: three panes, the same layout as the dashboard. */
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(0, 1.05fr); gap: 10px; font: 400 14.5px/1.45 var(--sans); min-height: 600px; }
+.pane { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.pane-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 52px; }
+.pane-top .grow { flex: 1; }
+.ico { width: 18px; height: 18px; color: #77706a; flex: none; }
+.sec { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; font-weight: 600; font-size: 15px; }
+.sec small { font-weight: 500; color: var(--mute); font-size: 13px; }
+.herd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 12px 6px; }
+.herd div { text-align: center; padding: 8px 4px 6px; border-radius: 12px; font-size: 13px; color: var(--mute); }
+.herd div.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+.herd svg { width: 56px; height: 56px; margin: 0 auto 4px; border-radius: 12px; background: var(--tile, #f6e6d4); padding: 4px; }
+.task { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 16px; border-top: 1px solid #f1ede6; }
+.task b { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task i { font-style: normal; color: var(--mute); font-size: 13px; }
+.task .meta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--mute); }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 6px; background: var(--soft); font-size: 12px; font-weight: 600; color: #6a6157; }
+.v { font-weight: 650; font-size: 12.5px; }
+.v.clean { color: var(--green); } .v.edited { color: var(--amber); } .v.closed { color: var(--red); } .v.open { color: var(--blue); }
+.tab { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: var(--soft); font-weight: 600; }
+.tab svg { width: 20px; height: 20px; border-radius: 5px; background: #f6e6d4; }
+.thread { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; background: var(--soft); }
+.msg.me { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 5px; }
+.who { display: flex; gap: 10px; align-items: flex-end; }
+.who > svg { width: 30px; height: 30px; flex: none; border-radius: 8px; background: #f6e6d4; padding: 2px; }
+.who .msg { border-bottom-left-radius: 5px; }
+.steps { display: grid; gap: 5px; padding-left: 40px; font-size: 13.5px; color: var(--mute); }
+.steps span b { color: var(--ink); font-weight: 600; }
+.prchip { align-self: flex-start; margin-left: 40px; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 600; text-decoration: none; }
+.prchip svg { width: 16px; height: 16px; }
+.say { margin: 0 14px 10px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: #9a938a; display: flex; justify-content: space-between; align-items: center; }
+.say .send { width: 32px; height: 32px; border-radius: 9px; background: var(--blue); display: grid; place-items: center; }
+.say .send svg { width: 16px; height: 16px; color: #fff; }
+.model { display: flex; justify-content: space-between; padding: 0 16px 12px; font-size: 13px; color: var(--mute); }
+.model b { color: var(--ink); font-weight: 600; }
+.pills { display: flex; gap: 6px; padding: 12px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+.pill { padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line); font-weight: 550; font-size: 13.5px; }
+.pill.on { background: var(--soft); }
+.pills .go { margin-left: auto; background: var(--blue); color: #fff; border-color: var(--blue); }
+.detail { padding: 18px 20px; overflow: hidden; }
+.detail h3 { font: 650 22px/1.25 var(--sans); margin: 0 0 6px; letter-spacing: -.01em; }
+.by { display: flex; gap: 8px; align-items: center; color: var(--mute); font-size: 13.5px; margin-bottom: 16px; }
+.by svg { width: 20px; height: 20px; }
+.facts { display: grid; grid-template-columns: 112px 1fr; gap: 9px 12px; font-size: 14px; margin: 0; }
+.facts dt { color: var(--mute); }
+.facts dd { margin: 0; font-weight: 550; }
+.plus { color: var(--green); } .minus { color: var(--red); }
+.detail p { margin: 16px 0; color: #3d3833; }
+.notes { display: grid; gap: 8px; }
+.note { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; font-size: 13.5px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; }
+.note .k { font-size: 11.5px; font-weight: 700; color: var(--hide); }
+.note .r { font-variant-numeric: tabular-nums; font-weight: 600; }
+.reveal { opacity: 0; transform: translateY(6px); transition: opacity .32s ease-out, transform .32s ease-out; }
+.reveal.in { opacity: 1; transform: none; }
 
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
-  .step { background: var(--panel); border-radius: 28px; padding: 26px; box-shadow: var(--shadow); }
-  .step .n { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; font-weight: 650; background: var(--well); margin-bottom: 18px; }
-  .step.hot { background: linear-gradient(150deg, var(--accent-2), var(--accent)); color: #fff; }
-  .step.hot .n { background: rgba(255,255,255,.22); }
-  .step.hot p { color: rgba(255,255,255,.88); }
-  .step h3 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.015em; }
-  .step p { margin: 0; color: var(--mute); font-size: 16px; }
-  .chat { margin-top: 18px; background: var(--well); border-radius: 16px; padding: 12px 14px; font-size: 14px; display: grid; gap: 6px; }
-  .step.hot .chat { background: rgba(255,255,255,.16); }
-  .chat span { display: block; }
-  .chat .me { font-weight: 600; }
-  code, .mono { font-family: var(--mono); font-size: .9em; }
+/* Sections */
+.sect { padding: clamp(72px, 10vw, 140px) 0 0; }
+.head { margin-bottom: clamp(28px, 4vw, 48px); }
+.head h2, .big-h { font-size: clamp(46px, 6.6vw, 96px); }
+.head .lede { margin-top: 18px; }
+.badge { width: 84px; height: 84px; border-radius: 50%; border: 3px solid var(--ink); background: var(--b, #dfe6ff); display: grid; place-items: center; margin-bottom: 18px; overflow: hidden; }
+.badge svg { width: 62px; height: 62px; margin-top: 8px; }
 
-  .verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
-  .verdict { background: var(--panel); border-radius: 28px; padding: 26px; box-shadow: var(--shadow); display: flex; flex-direction: column; }
-  .verdict .chip { align-self: flex-start; border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 600; display: inline-flex; gap: 7px; align-items: center; }
-  .verdict .chip::before { content: ""; width: 7px; height: 7px; border-radius: 9px; background: currentColor; }
-  .chip.good { background: var(--good-soft); color: var(--good); }
-  .chip.warn { background: var(--warn-soft); color: var(--warn); }
-  .chip.bad { background: var(--bad-soft); color: var(--bad); }
-  .verdict h3 { font-size: 22px; letter-spacing: -.02em; margin: 18px 0 8px; }
-  .verdict p { margin: 0; color: var(--mute); font-size: 16px; }
+/* A strip of comic panels with slanted gutters. */
+.strip { display: grid; grid-template-columns: repeat(5, 1fr); border: 3px solid var(--ink); background: var(--ink); gap: 3px; }
+.panel { background: var(--paper); padding: 22px 20px 26px; min-height: 270px; display: flex; flex-direction: column; gap: 12px; }
+.panel:nth-child(odd) { clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%); }
+.panel:nth-child(even) { clip-path: polygon(4% 0, 100% 0, 100% 100%, 0 100%); margin-left: -12px; padding-left: 30px; }
+.panel h3 { font-size: clamp(30px, 2.8vw, 40px); }
+.panel p { margin: 0; font-size: 14.5px; line-height: 1.6; }
+.panel .fig { margin-top: auto; font-size: 13px; color: var(--mute); border-top: 2px dashed var(--line); padding-top: 12px; }
+.panel .fig b { color: var(--ink); font-weight: 600; }
 
-  .split { display: grid; grid-template-columns: 1fr; gap: 34px; margin-top: 50px; }
-  .split .crop { order: -1; }
-  .list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 26px 40px; }
-  .list li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
-  .list .ico { width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
-  .list .ico svg { width: 18px; height: 18px; }
-  .list b { display: block; font-size: 17px; }
-  .list span { color: var(--mute); font-size: 15.5px; }
-  .crop { border-radius: 26px; overflow: hidden; background: var(--panel); padding: 10px; box-shadow: var(--shadow); }
-  .crop img { border-radius: 18px; width: 100%; }
+/* Channels: comic panels drawn as polygons, so the borders slant too. */
+.comic { display: grid; grid-template-columns: 1.08fr 1fr; }
+.cell { position: relative; padding: clamp(26px, 3vw, 40px); min-height: 360px; }
+.cell > svg.edge { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: visible; pointer-events: none; }
+.cell > svg.edge polygon { fill: var(--paper); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.cell > *:not(.edge) { position: relative; z-index: 1; }
+.cell h3 { font-size: clamp(38px, 4vw, 58px); margin-bottom: 14px; }
+.cell p { margin: 0; max-width: 31em; font-size: 15px; }
+.cell.right { text-align: right; }
+.cell.right p { margin-left: auto; }
+.dm { margin-top: 26px; width: min(470px, 100%); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 16px 18px; font: 400 14.5px/1.5 var(--sans); box-shadow: 6px 6px 0 var(--ink); text-align: left; }
+.dm .line { display: grid; grid-template-columns: 34px 1fr; gap: 10px; margin-top: 12px; }
+.dm .line:first-child { margin-top: 0; }
+.dm .av { width: 34px; height: 34px; border-radius: 8px; background: #d9d3c8; display: grid; place-items: center; overflow: hidden; }
+.dm .av svg { width: 30px; height: 30px; }
+.dm b { font-weight: 700; } .dm small { color: var(--mute); margin-left: 6px; font-size: 12px; }
+.dm .app-tag { font-size: 10px; font-weight: 700; background: #ece8e0; color: #6a6157; padding: 1px 4px; border-radius: 3px; margin-left: 4px; }
+.dm a { color: var(--blue); text-decoration: none; }
+.tiles { display: flex; gap: 14px; justify-content: flex-end; margin-top: 34px; flex-wrap: wrap; }
+.tile { width: 84px; height: 84px; border: 2.5px solid var(--ink); border-radius: 14px; background: #fff; display: grid; place-items: center; box-shadow: 4px 5px 0 var(--ink); transition: transform .18s ease-out; }
+.tile:nth-child(1) { transform: rotate(-9deg) translateY(10px); } .tile:nth-child(2) { transform: rotate(6deg); }
+.tile:nth-child(3) { transform: rotate(-4deg) translateY(-6px); } .tile:nth-child(4) { transform: rotate(8deg) translateY(4px); }
+.tile:hover { transform: rotate(0) translateY(-4px); }
+.tile svg { width: 40px; height: 40px; }
+.route { display: grid; gap: 12px; margin-top: 24px; }
+.route div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.verb { padding: 4px 14px; border: 2px solid currentColor; border-radius: 999px; font-weight: 700; font-size: 15px; }
+.verb.get { color: var(--green); background: #e5f3e9; } .verb.post { color: var(--blue); background: var(--blue-soft); }
+.path { padding: 6px 14px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; font-size: 14.5px; box-shadow: 3px 3px 0 var(--ink); }
+.path em { font-style: normal; color: var(--green); border: 1.5px solid #9fd0ad; border-radius: 6px; padding: 0 6px; margin-left: 6px; }
 
-  .honest { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 40px; }
-  .limit { background: var(--panel); border-radius: 24px; padding: 22px 24px; box-shadow: var(--shadow); border-left: 4px solid var(--accent); }
-  .limit h3 { margin: 0 0 6px; font-size: 18px; }
-  .limit p { margin: 0; color: var(--mute); font-size: 15.5px; }
+/* Memory */
+.ledger { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); align-items: start; }
+.rules { border-top: 3px solid var(--ink); }
+.rule { display: grid; grid-template-columns: 220px 1fr; gap: 22px; padding: 22px 0; border-bottom: 2px solid var(--ink); }
+.rule h3 { font-size: 30px; }
+.rule p { margin: 0; font-size: 15px; }
+.rule .tally { font: 800 15px/1 var(--mono); margin-top: 10px; display: inline-block; padding: 4px 8px; border: 2px solid currentColor; border-radius: 6px; }
+.card { border: 3px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 8px 8px 0 var(--ink); padding: 22px; font: 400 15px/1.5 var(--sans); position: sticky; top: 104px; }
+.card h4 { margin: 0 0 4px; font: 600 13px/1 var(--mono); color: var(--mute); }
+.card .subject { font: 700 21px/1.3 var(--sans); margin: 8px 0 6px; }
+.meter { display: flex; gap: 4px; margin: 16px 0 8px; }
+.meter i { flex: 1; height: 12px; border: 2px solid var(--ink); border-radius: 3px; background: #fff; }
+.meter i.up { background: var(--green); } .meter i.down { background: var(--red); }
+.card .foot { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--mute); }
+.card hr { border: 0; border-top: 2px dashed var(--line); margin: 18px 0; }
 
-  .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 40px; }
-  .term { background: #141414; color: #ecebe7; border-radius: 26px; padding: 22px 24px; font-family: var(--mono); font-size: 14.5px; line-height: 1.85; overflow-x: auto; }
-  .term .c { color: #8a8780; }
-  .term .p { color: var(--accent-2); user-select: none; }
-  .term-head { display: flex; gap: 7px; margin-bottom: 14px; }
-  .term-head i { width: 11px; height: 11px; border-radius: 9px; background: #3a3a3d; }
-  .needs { background: var(--panel); border-radius: 26px; padding: 24px; box-shadow: var(--shadow); }
-  .needs h3 { margin: 0 0 12px; font-size: 19px; }
-  .needs ul { margin: 0; padding-left: 20px; color: var(--mute); display: grid; gap: 8px; font-size: 15.5px; }
-  .needs li b { color: var(--ink); font-weight: 600; }
+/* Chart */
+.chart { border: 3px solid var(--ink); background: #fff; padding: clamp(16px, 3vw, 36px); margin: 0; }
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.chart text { font-family: var(--mono); font-size: 13px; fill: var(--mute); }
+.chart .lab { font: 700 13px var(--sans); fill: #fff; }
 
-  .final { margin: 110px 0 0; background: var(--strong); color: var(--on-strong); border-radius: 36px; padding: 64px 40px; text-align: center; position: relative; overflow: hidden; }
-  .final::before { content: ""; position: absolute; width: 520px; height: 520px; border-radius: 999px; right: -160px; top: -260px;
-                   background: radial-gradient(circle, rgba(234,90,40,.55), transparent 65%); }
-  .final h2 { margin: 0 auto 14px; max-width: 18ch; position: relative; }
-  .final p { position: relative; opacity: .75; margin: 0 auto 30px; max-width: 46ch; }
-  .final .btn.light { box-shadow: none; position: relative; }
-  .final .btn.ghost { background: transparent; color: var(--on-strong); border: 1px solid color-mix(in srgb, var(--on-strong) 30%, transparent); position: relative; }
+/* Keys and setup */
+.keys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
+.list { display: grid; gap: 22px; margin: 34px 0 0; padding: 0; list-style: none; }
+.list li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+.list li > span { width: 34px; height: 34px; border: 2px solid var(--ink); border-radius: 8px; display: grid; place-items: center; background: #fff; box-shadow: 2px 2px 0 var(--ink); }
+.list svg { width: 18px; height: 18px; }
+.list b { display: block; font: 800 22px/1.05 "Anybody", var(--sans); font-variation-settings: "wdth" 60; text-transform: uppercase; margin-bottom: 4px; }
+.list p { margin: 0; font-size: 15px; }
+.term { border: 3px solid var(--ink); border-radius: 12px; background: var(--ink); color: #e9e4da; box-shadow: 8px 8px 0 #b9b2a6; overflow: hidden; }
+.term .top { display: flex; align-items: center; gap: 7px; padding: 12px 14px; border-bottom: 1px solid #2d2925; font-size: 13px; color: #a29b8f; }
+.term .top i { width: 11px; height: 11px; border-radius: 50%; background: #3a3530; }
+.term .top span { margin-left: 8px; }
+.term .top button { all: unset; margin-left: auto; cursor: pointer; font-size: 13px; color: #e9e4da; border: 1px solid #4a443d; border-radius: 6px; padding: 3px 9px; }
+.term pre { margin: 0; padding: 18px 20px 22px; font: 400 14.5px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .c { color: #8d877c; } .term .k { color: #f0c36b; } .term .p { color: #7fb0ff; }
 
-  footer { padding: 46px 0 60px; color: var(--faint); font-size: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
-  footer a { color: var(--mute); text-decoration: none; }
+/* Honest limits */
+.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 3px solid var(--ink); }
+.limit { padding: 28px 26px 30px; border-right: 3px solid var(--ink); }
+.limit:last-child { border-right: 0; }
+.limit h3 { font-size: 34px; margin-bottom: 12px; }
+.limit p { margin: 0; font-size: 15px; }
 
-  @media (max-width: 900px) {
-    nav.pill { display: none; }
-    .steps, .verdicts, .honest, .setup, .split, .list { grid-template-columns: 1fr; }
-    .facts { grid-template-columns: 1fr 1fr; }
-    .bar .btn.small { margin-left: auto; }
-  }
+/* Close */
+.close { padding: clamp(84px, 12vw, 170px) 0 clamp(50px, 6vw, 80px); }
+.close .inner { display: grid; grid-template-columns: auto 1fr; gap: clamp(24px, 4vw, 56px); align-items: center; }
+.close h2 { font-size: clamp(60px, 10vw, 150px); }
+.close .big { width: clamp(150px, 22vw, 290px); height: auto; filter: drop-shadow(8px 8px 0 var(--ink)); }
+.close .actions { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 28px; }
+footer { border-top: 3px solid var(--ink); padding: 24px 0 40px; font-size: 14px; color: var(--mute); }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+@media (max-width: 1080px) {
+  .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .app .side { display: none; }
+  .strip { grid-template-columns: 1fr 1fr; }
+  .panel:nth-child(n) { clip-path: none; margin-left: 0; padding-left: 20px; }
+  .panel:last-child { grid-column: 1 / -1; }
+  .comic { grid-template-columns: 1fr; }
+  .cell.right { text-align: left; } .cell.right p { margin-left: 0; } .tiles { justify-content: flex-start; }
+  .cell.right .dm { margin-left: 0 !important; }
+  .ledger, .keys { grid-template-columns: 1fr; }
+  .card { position: static; }
+  .bar nav { display: none; }
+}
+@media (max-width: 720px) {
+  .open .row { grid-template-columns: 1fr; }
+  .app { grid-template-columns: 1fr; min-height: 0; }
+  .app .info { display: none; }
+  .strip { grid-template-columns: 1fr; }
+  .rule { grid-template-columns: 1fr; gap: 8px; }
+  .limits { grid-template-columns: 1fr; }
+  .limit { border-right: 0; border-bottom: 3px solid var(--ink); }
+  .limit:last-child { border-bottom: 0; }
+  .close .inner { grid-template-columns: 1fr; }
+  .stage::before, .stage::after { display: none; }
+  .frame { box-shadow: 6px 6px 0 var(--ink); padding: 6px; }
+  .bar .wrap { gap: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal, .btn, .tile { transition: none; }
+}
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap bar">
-    <a class="pill brand" href="#"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></span>ox</a>
-    <nav class="pill" aria-label="Sections">
+
+<!-- The ox, drawn once and reused. Colors come from CSS variables on each use. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ox" viewBox="0 0 120 120">
+    <g stroke="#141210" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M38 33C22 33 9 25 7 8c10 10 21 13 34 12z" fill="var(--horn, #f4e7c9)"/>
+      <path d="M82 33c16 0 29-8 31-25-10 10-21 13-34 12z" fill="var(--horn, #f4e7c9)"/>
+      <path d="M33 45c-11-3-20 1-25 8 9 5 18 5 26 0z" fill="var(--hide, #a8502a)"/>
+      <path d="M87 45c11-3 20 1 25 8-9 5-18 5-26 0z" fill="var(--hide, #a8502a)"/>
+      <path d="M60 19c-18 0-29 10-29 27 0 12 3 22 6 30 3 9 4 18 9 24 4 5 9 8 14 8s10-3 14-8c5-6 6-15 9-24 3-8 6-18 6-30 0-17-11-27-29-27z" fill="var(--hide, #a8502a)"/>
+      <path d="M46 23c4 8 10 10 14 5 4 5 10 3 14-5" fill="none"/>
+      <path d="M40 45l12 4M80 45l-12 4" fill="none"/>
+      <ellipse cx="60" cy="86" rx="19" ry="14" fill="var(--muzzle, #eccaa4)"/>
+    </g>
+    <ellipse cx="47" cy="57" rx="4.5" ry="6" fill="#141210"/><ellipse cx="73" cy="57" rx="4.5" ry="6" fill="#141210"/>
+    <circle cx="48.6" cy="55" r="1.6" fill="#fff"/><circle cx="74.6" cy="55" r="1.6" fill="#fff"/>
+    <ellipse cx="53" cy="85" rx="3" ry="4.2" fill="#141210"/><ellipse cx="67" cy="85" rx="3" ry="4.2" fill="#141210"/>
+    <path d="M53 97a7 7 0 0 0 14 0" fill="none" stroke="var(--ring, #d9a21b)" stroke-width="4" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></symbol>
+  <symbol id="i-telegram" viewBox="0 0 24 24"><path fill="currentColor" d="M21.4 4.2 2.9 11.3c-1.2.5-1.2 1.2 0 1.6l4.6 1.4 1.8 5.4c.2.6.4.8.8.8.4 0 .6-.2.9-.4l2.2-2.2 4.6 3.4c.8.5 1.4.2 1.6-.8l3-14.3c.3-1.3-.5-1.9-1.4-1.5ZM9.6 14.2l8.6-5.4c.4-.3.8-.1.5.2l-7.1 6.4-.3 3.2-1.7-4.4Z"/></symbol>
+  <symbol id="i-discord" viewBox="0 0 24 24"><path fill="currentColor" d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.3 15.3 0 0 0-5.4 0L8.8 4a16.6 16.6 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.8a16.7 16.7 0 0 0 5.1 2.6l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3a11.9 11.9 0 0 0 10.8 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.6 16.6 0 0 0 5.1-2.6c.4-4.4-.7-8.2-3-11.5ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></symbol>
+  <symbol id="i-slack" viewBox="0 0 24 24"><g fill="currentColor"><rect x="7.6" y="2" width="3.6" height="11" rx="1.8"/><rect x="12.8" y="11" width="3.6" height="11" rx="1.8"/><rect x="11" y="7.6" width="11" height="3.6" rx="1.8"/><rect x="2" y="12.8" width="11" height="3.6" rx="1.8"/></g></symbol>
+  <symbol id="i-whatsapp" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.4 9.4 0 0 0-8.1 14.2L2.6 21.5l4.9-1.3A9.4 9.4 0 1 0 12 2.5Zm0 17.1c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A7.7 7.7 0 1 1 12 19.6Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.3 6.3 0 0 1-3.1-2.7c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.7-1.7c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.3Z"/></symbol>
+  <symbol id="i-pr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/><path d="M6.5 7.8v8.4M17.5 16.2V10a3 3 0 0 0-3-3h-4m0 0 2.3-2.3M10.5 7l2.3 2.3"/></g></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.5 11.5 8-8M16 7l3 3"/></g></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></g></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/></g></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#" rel="home" aria-label="ox, home">
+      <span class="mark"><svg aria-hidden="true"><use href="#ox"/></svg></span><b>ox</b>
+    </a>
+    <nav aria-label="Sections">
       <a href="#how">How it works</a>
+      <a href="#channels">Channels</a>
       <a href="#memory">Memory</a>
-      <a href="#limits">Limits</a>
       <a href="#setup">Setup</a>
     </nav>
-    <a class="btn dark small" href="https://github.com/ishyverma/ox"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></svg>GitHub</a>
+    <a class="btn" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
   </div>
 </header>
 
-<main class="wrap">
-  <div class="hero">
-    <span class="tag"><b>Prototype</b>Open source · Apache-2.0 · runs on your machine</span>
-    <h1>A coding agent that knows whether it's <em>getting better</em>.</h1>
-    <p class="lede">Message ox from Telegram, Discord or your terminal. It opens a pull request on your repository — and learns from what you do with it.</p>
-    <div class="ctas">
-      <a class="btn dark" href="#setup">Try the demo</a>
-      <a class="btn light" href="https://github.com/ishyverma/ox">Read the code</a>
+<main>
+<section class="open wrap" aria-labelledby="title">
+  <h1 class="h" id="title"><span>Message it a bug.</span><span>Get a pull request.</span></h1>
+  <div class="row">
+    <p class="lede">ox is an open-source coding agent that runs on your laptop. Text it from your phone; it reads the repository, opens a pull request, and learns from what you merge.</p>
+    <div class="actions">
+      <a class="btn dark" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
+      <a class="btn" href="#setup">Run the demo</a>
     </div>
-    <p class="fine">The demo needs no keys and no tokens: <code>node dist/cli.js demo</code></p>
+  </div>
+  <div class="channels" aria-label="Works with">
+    <span><svg aria-hidden="true"><use href="#i-telegram"/></svg>Telegram</span>
+    <span><svg aria-hidden="true"><use href="#i-discord"/></svg>Discord</span>
+    <span><svg aria-hidden="true"><use href="#i-slack"/></svg>Slack</span>
+    <span><svg aria-hidden="true"><use href="#i-whatsapp"/></svg>WhatsApp</span>
+    <span class="and" aria-hidden="true">→</span>
+    <span><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</span>
+  </div>
 
+  <div class="stage">
     <div class="frame">
-      <img class="shot light" src="dashboard-light.png" alt="The ox dashboard: merge rate, tasks, a week-by-week chart of merged and closed pull requests, a spending limit and the strongest notes.">
-      <img class="shot dark" src="dashboard-dark.png" alt="The ox dashboard in dark mode.">
+      <div class="app" id="app" aria-label="A sample session in the ox dashboard">
+        <aside class="pane side">
+          <div class="pane-top"><svg class="ico" style="width:28px;height:28px" aria-hidden="true"><use href="#ox"/></svg><span class="grow"></span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></div>
+          <div class="sec">Repositories <small>3</small></div>
+          <div class="herd">
+            <div class="on"><svg aria-hidden="true"><use href="#ox"/></svg>dply</div>
+            <div><svg style="--tile:#dfe6ff;--hide:#4a5fc4" aria-hidden="true"><use href="#ox"/></svg>api</div>
+            <div><svg style="--tile:#e2f1e5;--hide:#3c7a4c" aria-hidden="true"><use href="#ox"/></svg>site</div>
+          </div>
+          <div class="sec">Tasks <small>this week</small></div>
+          <div class="task"><b>Plural in the cron error</b><i>now</i><div class="meta"><span class="chip">dply</span>#141 <span class="v open">open</span></div></div>
+          <div class="task"><b>Probe / for Go apps</b><i>5h</i><div class="meta"><span class="chip">dply</span>#140 <span class="v clean">merged</span></div></div>
+          <div class="task"><b>Bump pnpm in CI</b><i>1d</i><div class="meta"><span class="chip">dply</span>#139 <span class="v edited">merged, edited</span></div></div>
+          <div class="task"><b>Add --json to releases</b><i>2d</i><div class="meta"><span class="chip">api</span>#88 <span class="v closed">closed</span></div></div>
+          <div class="task"><b>Fix the footer links</b><i>3d</i><div class="meta"><span class="chip">site</span>#12 <span class="v clean">merged</span></div></div>
+        </aside>
+
+        <section class="pane chat">
+          <div class="pane-top"><span class="tab"><svg aria-hidden="true"><use href="#ox"/></svg>dply</span><span class="chip"><svg style="width:13px;height:13px" aria-hidden="true"><use href="#i-telegram"/></svg>Telegram</span><span class="grow"></span></div>
+          <div class="thread" id="thread">
+            <div class="msg me reveal">the cron error says "1 parts" instead of "1 part"</div>
+            <div class="who reveal"><svg aria-hidden="true"><use href="#ox"/></svg><div class="msg">On it. I know 4 things about dply that apply here.</div></div>
+            <div class="steps reveal">
+              <span>Recalled <b>tests</b>, <b>error messages</b> and 2 more</span>
+              <span>Read <b>src/cron.ts</b></span>
+              <span>Staged <b>src/cron.ts</b></span>
+              <span>Learned <b>the plural helper lives in src/text.ts</b></span>
+            </div>
+            <div class="who reveal"><svg aria-hidden="true"><use href="#ox"/></svg><div class="msg">Used the existing plural() helper instead of a new ternary. I couldn't run the tests, and the pull request says so.</div></div>
+            <a class="prchip reveal" href="#memory"><svg aria-hidden="true"><use href="#i-pr"/></svg>dply#141: Say "1 part", not "1 parts" ›</a>
+          </div>
+          <div class="say">Reply to carry on this task<span class="send"><svg aria-hidden="true"><use href="#i-send"/></svg></span></div>
+          <div class="model"><span><b>Claude Opus 5.5</b> · high effort</span><span>$0.21 · 38K tokens</span></div>
+        </section>
+
+        <section class="pane info">
+          <div class="pills"><span class="pill on">Overview</span><span class="pill">Memory</span><span class="pill">Diff</span><span class="pill go">Open on GitHub</span></div>
+          <div class="detail">
+            <h3>Say "1 part", not "1 parts"</h3>
+            <div class="by"><svg aria-hidden="true"><use href="#ox"/></svg>ox · dply#141 · 2 min ago</div>
+            <dl class="facts">
+              <dt>Status</dt><dd>Ready for review</dd>
+              <dt>Grade</dt><dd>Waits for your merge</dd>
+              <dt>Branch</dt><dd>ox/cron-plural-k2f1 → main <span class="plus">+3</span> <span class="minus">−1</span></dd>
+              <dt>Asked from</dt><dd>Telegram</dd>
+              <dt>Budget</dt><dd>$1.04 of $5.00 today</dd>
+            </dl>
+            <p>Formats the schedule's part count with plural() from src/text.ts, the helper the release notes already use.</p>
+            <div class="sec" style="padding:0 0 8px">Notes this task started with</div>
+            <div class="notes">
+              <div class="note"><span class="k">command</span><span>Run the suite with pnpm test</span><span class="r"><span class="plus">+6</span> <span class="minus">−0</span></span></div>
+              <div class="note"><span class="k">convention</span><span>Every UserError has a fix</span><span class="r"><span class="plus">+2</span> <span class="minus">−1</span></span></div>
+              <div class="note"><span class="k">layout</span><span>Pricing is src/estimate.ts</span><span class="r"><span class="plus">+3</span> <span class="minus">−0</span></span></div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
-    <p class="caption">The real dashboard, shown on <code>ox demo</code>'s invented history.</p>
+    <div class="caption"><span>A sample session, not a recording. The dashboard ships with invented demo data so you can look around before setting anything up.</span><button type="button" id="replay">Play it again</button></div>
   </div>
+</section>
 
-  <div class="facts">
-    <div class="fact"><b>1</b><span>Node process</span></div>
-    <div class="fact"><b>1</b><span>SQLite file, built into Node</span></div>
-    <div class="fact"><b>1</b><span>runtime dependency</span></div>
-    <div class="fact"><b>0</b><span>servers of ours to trust</span></div>
+<section class="sect wrap" id="how" aria-labelledby="how-h">
+  <div class="head">
+    <div class="badge" style="--b:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></div>
+    <h2 class="h" id="how-h">How a task goes</h2>
+    <p class="lede">No container and no clone. ox reads and writes through GitHub's API, so the only thing running on your laptop is the conversation.</p>
   </div>
+  <div class="strip">
+    <div class="panel"><h3 class="h">You text it</h3><p>Name the repository first, or don't if you only have one: "dply: the cron error says 1 parts".</p><div class="fig">Telegram, Discord, Slack or WhatsApp</div></div>
+    <div class="panel"><h3 class="h">It remembers</h3><p>Before the model sees anything, ox picks the notes that apply: commands, conventions, rules you gave it, its own past mistakes.</p><div class="fig">Up to <b>12 notes</b>, best first</div></div>
+    <div class="panel"><h3 class="h">It reads</h3><p>Lists the files, searches the code, reads what it needs and stages whole-file edits. It writes down anything worth knowing next time.</p><div class="fig">At most <b>40 turns</b>, then it stops</div></div>
+    <div class="panel"><h3 class="h">It opens a PR</h3><p>One commit, one pull request, and a plain note that the tests were not run. If it isn't sure, it asks you instead.</p><div class="fig">Reply to update the <b>same</b> pull request</div></div>
+    <div class="panel"><h3 class="h">You decide</h3><p>Merge it, fix it or close it. Every fifteen minutes ox checks what happened, and that grade is what it learns from.</p><div class="fig">Graded by <b>you</b>, not by itself</div></div>
+  </div>
+</section>
 
-  <section id="how">
-    <div class="kicker">How it works</div>
-    <h2>A sentence in. A pull request out.</h2>
-    <p class="intro">The jobs that need doing occur to you away from your desk. ox takes them from wherever you are, works through the GitHub API, and hands back something you can review.</p>
-    <div class="steps">
-      <div class="step">
-        <div class="n">1</div>
-        <h3>Message it</h3>
-        <p>From Telegram, Discord, or <code>ox task</code>. Name the repository first when you have more than one.</p>
-        <div class="chat"><span class="me">dply: the cron error says "1 parts"</span></div>
-      </div>
-      <div class="step hot">
-        <div class="n">2</div>
-        <h3>It does the work</h3>
-        <p>Recalls what it knows about the repository, reads the code, stages the change, opens a pull request. Never your main branch, never a merge.</p>
-        <div class="chat"><span>Reading src/cron.ts…</span><span>github.com/you/dply/pull/41</span></div>
-      </div>
-      <div class="step">
-        <div class="n">3</div>
-        <h3>GitHub grades it</h3>
-        <p>Whatever you do with the pull request — merge it, fix it, close it — becomes the signal its memory learns from.</p>
-        <div class="chat"><span>merged, untouched → credit</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="memory">
-    <div class="kicker">The part that's different</div>
-    <h2>Most agents have memory. ox can tell if it's any good.</h2>
-    <p class="intro">Every pull request ends one of three ways, and each one teaches something different. No extra model calls, no labelling: you were going to review it anyway.</p>
-    <div class="verdicts">
-      <div class="verdict"><span class="chip good">Merged, untouched</span><h3>It was right.</h3><p>Every note the task was handed gets credit, and rises in future recall.</p></div>
-      <div class="verdict"><span class="chip warn">Merged after your edits</span><h3>Nearly right.</h3><p>Your commits are the correction. The next task in that repository is shown exactly what you changed.</p></div>
-      <div class="verdict"><span class="chip bad">Closed</span><h3>It was wrong.</h3><p>The notes it used are blamed, and sink twice as fast as merges raise them. Three strikes and a note retires.</p></div>
-    </div>
-
-    <div class="split">
-      <div>
-        <ul class="list">
-          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m19.5 19.5-4.4-4.4"/></svg></span><div><b>See what it would be told</b><span>Type a task into the dashboard and see the exact notes ox would start with, and how each one scored.</span></div></li>
-          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2.5 9 12 4.5 21.5 9 12 13.5 2.5 9Z"/><path d="M6.5 11v4.5c0 1.4 2.5 3 5.5 3s5.5-1.6 5.5-3V11"/></svg></span><div><b>Proved notes graduate</b><span>Three clean merges and no rejections, and a note can be proposed for your repository's own <code>CLAUDE.md</code>. Merge it and ox drops its private copy.</span></div></li>
-          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="15.5" y="8.5" width="3" height="8.5" rx="1"/></svg></span><div><b>The curve is drawn, not claimed</b><span>Graded pull requests week by week, so "it gets better" is something you can look at.</span></div></li>
-          <li><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span><div><b>Your repository's rules win</b><span>Anything in <code>CLAUDE.md</code>, <code>AGENTS.md</code> or <code>CONTRIBUTING.md</code> outranks what ox remembers.</span></div></li>
-        </ul>
-      </div>
-      <div class="crop"><img src="probe.png" alt="The memory table on the ox dashboard, answering the probe 'the test suite is failing' with three ranked notes and their scores."></div>
-    </div>
-  </section>
-
-  <section id="limits">
-    <div class="kicker">Before you trust it</div>
-    <h2>What it won't do, said plainly.</h2>
-    <div class="honest">
-      <div class="limit"><h3>It cannot run your tests.</h3><p>There is no sandbox: ox reads and writes through the GitHub API, which keeps it light and costs it a test runner. Every pull request says so in its body.</p></div>
-      <div class="limit"><h3>It never merges.</h3><p>Every change is a branch and a pull request you review. Review is the safety model, and removing it would remove the product.</p></div>
-      <div class="limit"><h3>It's a prototype.</h3><p>It builds and its tests pass, but no task has yet run end to end against a real repository. The dashboard above shows invented data.</p></div>
-      <div class="limit"><h3>It needs API credits.</h3><p>Anthropic API usage isn't covered by a Claude Pro subscription. A daily budget stops it spending past the limit you set.</p></div>
-    </div>
-  </section>
-
-  <section id="setup">
-    <div class="kicker">Setup</div>
-    <h2>See it in ten seconds. Run it in ten minutes.</h2>
-    <div class="setup">
-      <div class="term">
-        <div class="term-head"><i></i><i></i><i></i></div>
-        <div class="c"># the dashboard on invented data — nothing to configure</div>
-        <div><span class="p">$ </span>git clone https://github.com/ishyverma/ox && cd ox</div>
-        <div><span class="p">$ </span>pnpm install && pnpm build</div>
-        <div><span class="p">$ </span>node dist/cli.js demo</div>
-        <div class="c"># then, for real work</div>
-        <div><span class="p">$ </span>cp .env.example .env</div>
-        <div><span class="p">$ </span>node dist/cli.js serve</div>
-      </div>
-      <div class="needs">
-        <h3>For real work you'll need</h3>
-        <ul>
-          <li><b>Node 22 or later</b> — 24 has SQLite and WebSocket built in.</li>
-          <li><b>A GitHub token</b> with Contents and Pull requests write, limited to the repositories you list.</li>
-          <li><b>Anthropic API credits</b>, via <code>ant auth login</code> or an API key.</li>
-          <li><b>Optionally a chat app</b> — a Telegram or Discord bot that answers you and nobody else. Without one, use <code>ox task</code>.</li>
-        </ul>
+<section class="sect wrap" id="channels" aria-labelledby="ch-h">
+  <div class="head">
+    <div class="badge" style="--b:#dfe6ff"><svg style="--hide:#4a5fc4" aria-hidden="true"><use href="#ox"/></svg></div>
+    <h2 class="h" id="ch-h">Wherever you already type</h2>
+  </div>
+  <div class="comic">
+    <div class="cell">
+      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 93,0 100,100 0,94"/></svg>
+      <h3 class="h">Slack</h3>
+      <p>A direct message to your own Slack app, over Socket Mode, so nothing on your laptop needs a public address. Slack keeps "/" for itself, so commands start with "!".</p>
+      <div class="dm" aria-label="A sample Slack conversation">
+        <div class="line"><span class="av"></span><div><b>you</b><small>2:41 PM</small><div>dply: the cron error says "1 parts"</div></div></div>
+        <div class="line"><span class="av" style="background:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></span><div><b>ox</b><span class="app-tag">APP</span><small>2:44 PM</small><div>Used the existing plural() helper. I couldn't run the tests. <a href="#how">dply#141</a></div></div></div>
+        <div class="line"><span class="av"></span><div><b>you</b><small>2:46 PM</small><div>!status</div></div></div>
       </div>
     </div>
-  </section>
-
-  <div class="final">
-    <h2>Read the code before you trust the agent.</h2>
-    <p>It's a few thousand lines of TypeScript and a prompt. The design document says what was left out and why.</p>
-    <div class="ctas" style="margin:0">
-      <a class="btn light" href="https://github.com/ishyverma/ox">View on GitHub</a>
-      <a class="btn ghost" href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Read the design</a>
+    <div class="cell right">
+      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 100,0 100,100 7,100"/></svg>
+      <h3 class="h">Four apps, one owner</h3>
+      <p>Turn on any of them, or all four. Each one answers a single person: you. A message from anyone else is dropped without a reply.</p>
+      <div class="tiles">
+        <span class="tile" title="Telegram"><svg style="color:#2a9ed8" aria-hidden="true"><use href="#i-telegram"/></svg></span>
+        <span class="tile" title="Discord"><svg style="color:#5865f2" aria-hidden="true"><use href="#i-discord"/></svg></span>
+        <span class="tile" title="Slack"><svg style="color:#4a154b" aria-hidden="true"><use href="#i-slack"/></svg></span>
+        <span class="tile" title="WhatsApp"><svg style="color:#1faa53" aria-hidden="true"><use href="#i-whatsapp"/></svg></span>
+      </div>
+    </div>
+    <div class="cell">
+      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,6 100,0 100,100 0,100"/></svg>
+      <h3 class="h">WhatsApp</h3>
+      <p>Meta only delivers to a webhook, so ox listens on a separate port for a tunnel to reach. Your dashboard stays on localhost, and every delivery must be signed with your app secret.</p>
+      <div class="route">
+        <div><span class="verb get">GET</span><span class="path">/whatsapp<em>hub.challenge</em></span></div>
+        <div><span class="verb post">POST</span><span class="path">/whatsapp<em>sha256 signed</em></span></div>
+      </div>
+    </div>
+    <div class="cell right">
+      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 100,0 100,100 0,100"/></svg>
+      <h3 class="h">Telegram &amp; Discord</h3>
+      <p>Telegram by long polling and Discord over its gateway, both with nothing to expose. Reply to any message ox sent and it carries on that task.</p>
+      <div class="dm" style="margin-left:auto" aria-label="A sample Telegram reply">
+        <div class="line"><span class="av"></span><div><b>you</b><small>replying to dply#141</small><div>also add a test for 1 and 2</div></div></div>
+        <div class="line"><span class="av" style="background:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></span><div><b>ox</b><div>Pushed a commit to <a href="#how">dply#141</a>. Same pull request.</div></div></div>
+      </div>
     </div>
   </div>
+</section>
 
-  <footer>
-    <span>ox is a working name. Apache-2.0.</span>
-    <span><a href="https://github.com/ishyverma/ox/blob/main/README.md">README</a> · <a href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Architecture</a> · <a href="https://github.com/ishyverma/ox/blob/main/PRD.md">PRD</a></span>
-  </footer>
+<section class="sect wrap" id="memory" aria-labelledby="mem-h">
+  <div class="head">
+    <div class="badge" style="--b:#e2f1e5"><svg style="--hide:#3c7a4c" aria-hidden="true"><use href="#ox"/></svg></div>
+    <h2 class="h" id="mem-h">It keeps score</h2>
+    <p class="lede">Every note ox writes is graded by what happens to the pull requests that used it. Notes that keep helping rise to the top; notes that keep failing are retired.</p>
+  </div>
+  <div class="ledger">
+    <div class="rules">
+      <div class="rule"><div><h3 class="h">Merged as is</h3><span class="tally" style="color:var(--green)">+1</span></div><p>Every note the task started with gets credit. This is the only verdict that counts as being right.</p></div>
+      <div class="rule"><div><h3 class="h">Merged after edits</h3><span class="tally" style="color:var(--amber)">±0</span></div><p>Useful enough to merge, wrong enough to fix: no credit either way. Your commits are saved as a correction and shown to the next task in that repository.</p></div>
+      <div class="rule"><div><h3 class="h">Closed</h3><span class="tally" style="color:var(--red)">−1</span></div><p>Every note it used is blamed. Three strikes and a note is retired, with the reason kept.</p></div>
+      <div class="rule"><div><h3 class="h">Proved three times</h3><span class="tally">CLAUDE.md</span></div><p>Three clean merges and no rejections, and ox offers to move the note into your repository's CLAUDE.md as a pull request, so the knowledge lives with the code.</p></div>
+    </div>
+    <aside class="card" aria-label="Two sample notes">
+      <h4>dply · command</h4>
+      <div class="subject">tests</div>
+      <div>Run the suite with <code>pnpm test</code>; <code>npm test</code> is wrong in this pnpm workspace.</div>
+      <div class="meter" role="img" aria-label="6 helped, 0 hurt"><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i></i><i></i></div>
+      <div class="foot"><span>helped 6 · hurt 0</span><span>ready to graduate</span></div>
+      <hr>
+      <h4>dply · command · retired</h4>
+      <div class="subject" style="text-decoration:line-through;color:var(--mute)">build</div>
+      <div class="mute">Build with <code>npm run build</code>.</div>
+      <div class="meter" role="img" aria-label="0 helped, 3 hurt"><i class="down"></i><i class="down"></i><i class="down"></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="foot"><span>helped 0 · hurt 3</span><span>followed by 3 closed PRs</span></div>
+    </aside>
+  </div>
+</section>
+
+<section class="sect wrap" id="curve" aria-labelledby="curve-h">
+  <div class="head">
+    <h2 class="h" id="curve-h">The learning curve</h2>
+    <p class="lede">The dashboard draws this from your own history: of the pull requests you graded each week, how many you merged, and how many you merged without touching.</p>
+  </div>
+  <figure class="chart">
+    <svg viewBox="0 0 1000 420" role="img" aria-label="Demo data: the merged share rises from 25 percent to 100 percent over six weeks; merged untouched rises from 0 to 80 percent.">
+      <g stroke="#d9d3c8" stroke-dasharray="3 5">
+        <line x1="70" y1="40" x2="970" y2="40"/><line x1="70" y1="125" x2="970" y2="125"/><line x1="70" y1="210" x2="970" y2="210"/><line x1="70" y1="295" x2="970" y2="295"/><line x1="70" y1="380" x2="970" y2="380" stroke-dasharray="0"/>
+      </g>
+      <g text-anchor="end"><text x="58" y="44">100%</text><text x="58" y="129">75%</text><text x="58" y="214">50%</text><text x="58" y="299">25%</text><text x="58" y="384">0</text></g>
+      <g text-anchor="middle"><text x="100" y="410">week 1</text><text x="268" y="410">week 2</text><text x="436" y="410">week 3</text><text x="604" y="410">week 4</text><text x="772" y="410">week 5</text><text x="940" y="410">week 6</text></g>
+      <polyline fill="none" stroke="#141210" stroke-width="3" points="100,295 268,210 436,125 604,108 772,40 940,40"/>
+      <polyline fill="none" stroke="#a8502a" stroke-width="3" points="100,380 268,295 436,295 604,244 772,125 940,108"/>
+      <g fill="#141210"><circle cx="100" cy="295" r="6"/><circle cx="268" cy="210" r="6"/><circle cx="436" cy="125" r="6"/><circle cx="604" cy="108" r="6"/><circle cx="772" cy="40" r="6"/><circle cx="940" cy="40" r="6"/></g>
+      <g fill="#a8502a"><rect x="94" y="374" width="12" height="12"/><rect x="262" y="289" width="12" height="12"/><rect x="430" y="289" width="12" height="12"/><rect x="598" y="238" width="12" height="12"/><rect x="766" y="119" width="12" height="12"/><rect x="934" y="102" width="12" height="12"/></g>
+      <rect x="292" y="160" width="86" height="26" rx="3" fill="#141210"/><text class="lab" x="335" y="178" text-anchor="middle">Merged</text>
+      <rect x="626" y="262" width="150" height="26" rx="3" fill="#a8502a"/><text class="lab" x="701" y="280" text-anchor="middle">Merged untouched</text>
+    </svg>
+    <figcaption class="caption" style="margin-top:14px"><span>Demo data: the invented six weeks that ship with <code>ox demo</code>. Your own curve starts empty.</span></figcaption>
+  </figure>
+</section>
+
+<section class="sect wrap" id="keys" aria-labelledby="keys-h">
+  <div class="keys">
+    <div>
+      <h2 class="h big-h" id="keys-h">Your keys, your laptop</h2>
+      <ul class="list">
+        <li><span><svg aria-hidden="true"><use href="#i-key"/></svg></span><div><b>Your Anthropic API key</b><p>ox calls Claude Opus 5.5 on your own API account. A Claude Pro subscription doesn't include API credits, so this is a separate key.</p></div></li>
+        <li><span><svg aria-hidden="true"><use href="#i-coin"/></svg></span><div><b>A daily budget</b><p>Every task's cost is recorded. Past <code>OX_DAILY_BUDGET</code> (five dollars unless you set it), ox refuses new work until tomorrow.</p></div></li>
+        <li><span><svg aria-hidden="true"><use href="#i-home"/></svg></span><div><b>One small database</b><p>Tasks, grades and notes live in a single SQLite file on your disk. The dashboard listens on 127.0.0.1 only.</p></div></li>
+      </ul>
+    </div>
+    <div class="term" aria-label="An example .env file">
+      <div class="top"><i></i><i></i><i></i><span>.env</span></div>
+<pre><span class="c"># the model, on your account</span>
+<span class="k">ANTHROPIC_API_KEY</span>=sk-ant-…
+<span class="c"># fine-grained: contents and pull requests, these repos only</span>
+<span class="k">GITHUB_TOKEN</span>=github_pat_…
+<span class="k">OX_REPOS</span>=you/dply, you/site
+<span class="k">OX_DAILY_BUDGET</span>=2
+
+<span class="c"># any chat app you like, or several</span>
+<span class="k">TELEGRAM_BOT_TOKEN</span>=…
+<span class="k">TELEGRAM_OWNER_ID</span>=…
+<span class="k">SLACK_BOT_TOKEN</span>=xoxb-…
+<span class="k">SLACK_APP_TOKEN</span>=xapp-…
+<span class="k">SLACK_OWNER_ID</span>=U…</pre>
+    </div>
+  </div>
+</section>
+
+<section class="sect wrap" aria-labelledby="lim-h">
+  <div class="head"><h2 class="h" id="lim-h">What it won't do</h2><p class="lede">ox is small on purpose. These are its limits, stated the way every pull request states them.</p></div>
+  <div class="limits">
+    <div class="limit"><h3 class="h">Run your tests</h3><p>There is no sandbox. ox edits through the API and can't execute anything, and each pull request says the tests were not run.</p></div>
+    <div class="limit"><h3 class="h">Merge for you</h3><p>It opens pull requests and pushes to its own branches. Merging is yours, which is also how it learns.</p></div>
+    <div class="limit"><h3 class="h">Answer strangers</h3><p>One owner per chat app, checked by user ID. A bot token without an owner is refused at startup.</p></div>
+  </div>
+</section>
+
+<section class="sect wrap" id="setup" aria-labelledby="setup-h">
+  <div class="keys">
+    <div>
+      <h2 class="h big-h" id="setup-h" style="margin-bottom:22px">Look before you set up</h2>
+      <p class="lede">The demo needs no keys. It fills a separate database with invented history and opens the dashboard, so you can watch the memory work before you trust it with a repository.</p>
+    </div>
+    <div class="term" aria-label="Setup commands">
+      <div class="top"><i></i><i></i><i></i><span>terminal</span><button type="button" id="copy">Copy</button></div>
+<pre id="cmds"><span class="p">$</span> git clone https://github.com/ishyverma/ox && cd ox
+<span class="p">$</span> pnpm install && pnpm build
+<span class="p">$</span> node dist/cli.js demo   <span class="c"># sample data, localhost:4319</span>
+
+<span class="c"># then, for real work</span>
+<span class="p">$</span> cp .env.example .env
+<span class="p">$</span> node dist/cli.js serve</pre>
+    </div>
+  </div>
+</section>
+
+<section class="close wrap" aria-labelledby="close-h">
+  <div class="inner">
+    <svg class="big" viewBox="0 0 120 120" aria-hidden="true"><use href="#ox"/></svg>
+    <div>
+      <h2 class="h" id="close-h">Put the ox to work.</h2>
+      <div class="actions">
+        <a class="btn dark" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
+        <a class="btn" href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Read how it works</a>
+      </div>
+    </div>
+  </div>
+</section>
 </main>
+
+<footer><div class="wrap"><span>ox is open source under Apache-2.0.</span><span>Fonts: Anybody and Figtree, <a href="OFL.txt">SIL Open Font License</a>.</span></div></footer>
+
+<script>
+(function () {
+  var steps = Array.prototype.slice.call(document.querySelectorAll("#thread .reveal"));
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var timers = [];
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    steps.forEach(function (el) { el.classList.remove("in"); });
+    steps.forEach(function (el, i) {
+      if (still) { el.classList.add("in"); return; }
+      timers.push(setTimeout(function () { el.classList.add("in"); }, 250 + i * 750));
+    });
+  }
+  if ("IntersectionObserver" in window) {
+    var watch = new IntersectionObserver(function (entries) {
+      if (entries[0].isIntersecting) { play(); watch.disconnect(); }
+    }, { threshold: 0.35 });
+    watch.observe(document.getElementById("app"));
+  } else { play(); }
+  document.getElementById("replay").addEventListener("click", play);
+
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function () {
+    var text = document.getElementById("cmds").innerText.split("\n")
+      .filter(function (l) { return l.indexOf("$ ") === 0; })
+      .map(function (l) { return l.slice(2).split("  #")[0].trim(); }).join("\n");
+    navigator.clipboard.writeText(text).then(function () {
+      copy.textContent = "Copied";
+      setTimeout(function () { copy.textContent = "Copy"; }, 1600);
+    });
+  });
+})();
+</script>
 </body>
 </html>
