@@ -81,6 +81,7 @@ ol { color: #9a978f; padding-left: 18px; margin: 0 0 22px; } li { margin: 4px 0;
 .repos { list-style: none; padding: 0; margin: 0 0 22px; border: 1px solid #232326; border-radius: 12px; overflow: hidden; }
 .repos li { margin: 0; padding: 10px 14px; border-top: 1px solid #232326; font: 500 13px/1.4 ui-monospace, Menlo, monospace; color: #d6d4cf; }
 .repos li:first-child { border-top: 0; }
+.repos li.more { color: #8a877f; font-family: inherit; }
 .mark { width: 44px; height: 44px; border-radius: 12px; background: #19191c; display: grid; place-items: center; }
 .mark svg { width: 26px; height: 26px; }
 small { color: #8a877f; }
@@ -163,7 +164,7 @@ export async function connectRoute(
         "GitHub connected",
         `<h1>${done ? "Connected. ox can start working." : "GitHub is connected"}</h1>
 <p>ox works as <b>${esc(app.app!.slug)}[bot]</b> in ${names.length === 1 ? "this repository" : `these ${names.length} repositories`}. Message it, or write <b>/ox</b> in a comment on GitHub.</p>
-<ul class="repos">${names.map((n) => `<li>${esc(n)}</li>`).join("") || "<li>None yet</li>"}</ul>
+<ul class="repos">${names.slice(0, 5).map((n) => `<li>${esc(n)}</li>`).join("") || "<li>None yet</li>"}${names.length > 5 ? `<li class="more">and ${names.length - 5} more</li>` : ""}</ul>
 <div class="row"><a class="btn" href="/">Open the dashboard</a><a class="btn ghost" href="https://github.com/settings/installations/${app.app!.installationId}">Change repositories</a></div>
 <div class="face"><img src="/brand/ox-avatar.png" alt="" width="44" height="44"><p><b>Give the bot its face.</b> GitHub only takes an app's picture as an upload on its settings page, so this is the one step ox can't do for you.</p></div>
 <div class="row"><a class="btn ghost" href="/brand/ox-avatar.png" download="ox-avatar.png">Download the picture</a><a class="btn ghost" href="https://github.com/settings/apps/${esc(app.app!.slug)}#display-information" target="_blank" rel="noreferrer">Upload it on GitHub</a></div>`,
