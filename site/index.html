@@ -8,8 +8,8 @@
 <meta name="description" content="ox is a coding agent that runs on your laptop. Message it on Telegram, Discord, Slack or WhatsApp; it opens a pull request and learns from what you merge.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="rig.css" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="rig.css"></noscript>
+<link rel="stylesheet" href="rig.css?v=6" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="rig.css?v=6"></noscript>
 <style>
 @font-face { font-family: "Figtree"; font-style: normal; font-weight: 300 900; font-display: swap; src: url("fonts/figtree.woff2") format("woff2"); }
 :root {
@@ -51,8 +51,9 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 .island-ring path { fill: none; stroke-width: 3.5; }
 .ring-track { stroke: transparent; }
 .ring-run { stroke: #ecebe8; stroke-linecap: round; stroke-dasharray: 0 100; filter: drop-shadow(0 0 4px rgba(236,235,232,.45)); }
-.island-logo { width: 48px; height: 48px; flex: none; border-radius: 14px; transition: transform 160ms var(--ease-out); }
-.island-logo svg { width: 100%; height: 100%; border-radius: 14px; }
+/* Concentric: the island's radius (32) minus the 8px around the logo is 24, half the logo, so a circle. */
+.island-logo { width: 48px; height: 48px; flex: none; border-radius: 50%; overflow: hidden; transition: transform 160ms var(--ease-out); }
+.island-logo svg { width: 100%; height: 100%; clip-path: circle(50%); }
 .island-logo:active { transform: scale(.95); }
 .island-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.15; }
 .island-text b { font: 760 19px/1.1 var(--sans); letter-spacing: -0.03em; color: #fff; }
@@ -271,7 +272,8 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 .ring-off { stroke: #1f1f23; }
 .ring-on { stroke: #ecebe8; stroke-dasharray: 100 100; stroke-dashoffset: 0; stroke-linecap: round; transition: stroke-dashoffset 900ms cubic-bezier(.77,0,.175,1); }
 .pill-in { position: absolute; inset: 12% 5% 12% 3.2%; display: flex; align-items: center; gap: 4%; }
-.pill-logo { height: 100%; aspect-ratio: 1; flex: none; border-radius: 26%; }
+/* Concentric with the pill: its radius less the inset equals half the logo, so a circle. */
+.pill-logo { height: 100%; aspect-ratio: 1; flex: none; clip-path: circle(50%); }
 .pill-text { display: flex; flex-direction: column; min-width: 0; text-align: left; gap: 2px; flex: 1; }
 .pill-text b { font-size: clamp(17px, 2.3vw, 27px); line-height: 1.1; font-weight: 700; color: #fff; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .pill-text small { font-size: clamp(12px, 1.5vw, 16px); color: #8f8d87; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -683,22 +685,23 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     <a class="btn solid" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
   </div>
   <div class="yard">
-    <canvas class="blocks" id="blocks" aria-label="A pile of bricks. Drag one to stack it, or click empty space to drop another." role="img"></canvas>
-    <p class="yard-hint">Drag a brick to build. Click for another.</p>
+    <canvas class="blocks" id="blocks" aria-label="A pile of bricks. Drag one to stack it." role="img"></canvas>
+    <p class="yard-hint">Drag the bricks to build something.</p>
   </div>
   <footer><span>Open source, Apache-2.0.</span><span>Figtree under the <a href="OFL.txt">SIL Open Font License</a>. Physics by matter.js (MIT).</span></footer>
 </section>
 </main>
 
 <script type="importmap">{ "imports": { "torph": "./vendor/torph/index.mjs", "torph/plugins/blur": "./vendor/torph/plugins/blur.mjs" } }</script>
-<script src="fx.js" defer></script>
+<script src="fx.js?v=6" defer></script>
 <script>
 // Runs once the deferred scripts have; the heavy ones (the terminal's shader,
 // the footer's physics) load only when their section comes near.
 document.addEventListener("DOMContentLoaded", function () {
   function load(src) {
     return new Promise(function (done, fail) {
-      var el = document.createElement("script"); el.src = src; el.onload = done; el.onerror = fail; document.head.appendChild(el);
+      // ?v= changes when the files do, so no browser keeps an old copy.
+      var el = document.createElement("script"); el.src = src + "?v=6"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
     });
   }
   function near(el, srcs, then) {

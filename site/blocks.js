@@ -1,6 +1,6 @@
 /* Bricks at the foot of the page. They tumble in when the footer comes into
    view; pick one up and it straightens, put it down and it lands square on the
-   stud grid, so you can build with them. Click empty space for another.
+   stud grid, so you can build with them.
    Physics by matter.js (MIT, vendor/matter.min.js). */
 (function () {
   "use strict";
@@ -23,8 +23,7 @@
   function pile(canvas) {
     var c = canvas.getContext("2d");
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var W = 0, H = 0, pitch = 40;
     var engine = M.Engine.create({ gravity: { y: 1.2 } });
     engine.positionIterations = 10; engine.velocityIterations = 8;
@@ -134,18 +133,47 @@
 
     var bricksAt = function (pt) { return M.Query.point(M.Composite.allBodies(world).filter(function (b) { return !b.isStatic; }), pt); };
 
-    if (fine && !reduce) {
-      var mouse = M.Mouse.create(canvas);
-      // Matter divides by (CSS width / canvas width) × pixelRatio; the canvas is dpr times
-      // its CSS size, so pixelRatio must be dpr or every grab lands dpr times too far.
-      mouse.pixelRatio = dpr;
-      // Matter listens to the wheel; give scrolling back to the page.
-      ["mousewheel", "DOMMouseScroll", "wheel"].forEach(function (n) { canvas.removeEventListener(n, mouse.mousewheel); });
-      var grab = M.MouseConstraint.create(engine, { mouse: mouse, constraint: { stiffness: 0.25, damping: 0.1, render: { visible: false } } });
-      M.Composite.add(world, grab);
-      M.Events.on(grab, "startdrag", function (e) { held = e.body; canvas.style.cursor = "grabbing"; wake(); });
-      M.Events.on(grab, "enddrag", function (e) {
-        var b = e.body; held = null; letGo = Date.now(); canvas.style.cursor = "";
+    // Dragging, done here rather than with Matter's mouse: it picks the brick under the
+    // pointer or the nearest one within a few pixels (the studs aren't part of the body),
+    // keeps the pointer captured, and needs no pixel-ratio maths.
+    var drag = null;
+    var at = function (e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    var pick = function (pt) {
+      var bodies = M.Composite.allBodies(world).filter(function (b) { return !b.isStatic; });
+      var under = M.Query.point(bodies, pt);
+      if (under.length) return under.sort(function (a, b) { return a.position.y - b.position.y; })[0];
+      var best = null, gap = 14;
+      bodies.forEach(function (b) {
+        var dx = Math.max(b.bounds.min.x - pt.x, 0, pt.x - b.bounds.max.x), dy = Math.max(b.bounds.min.y - pt.y, 0, pt.y - b.bounds.max.y);
+        var d = Math.hypot(dx, dy);
+        if (d < gap) { gap = d; best = b; }
+      });
+      return best;
+    };
+    if (!reduce) {
+      canvas.addEventListener("pointerdown", function (e) {
+        if (drag) return;
+        var pt = at(e), b = pick(pt);
+        if (!b) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        held = b;
+        drag = M.Constraint.create({ pointA: pt, bodyB: b, pointB: { x: pt.x - b.position.x, y: pt.y - b.position.y }, stiffness: 0.22, damping: 0.12, length: 0 });
+        M.Composite.add(world, drag);
+        canvas.style.cursor = "grabbing";
+        wake();
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        var pt = at(e);
+        if (drag) { drag.pointA = pt; wake(); return; }
+        if (e.pointerType === "mouse") canvas.style.cursor = pick(pt) ? "grab" : "";
+      });
+      var release = function () {
+        if (!drag) return;
+        var b = held;
+        M.Composite.remove(world, drag);
+        drag = null; held = null; letGo = Date.now();
+        canvas.style.cursor = "";
         // Put down square, on the half-stud grid, and it stays square from then on.
         M.Body.setAngle(b, 0);
         M.Body.setInertia(b, Infinity);
@@ -153,21 +181,10 @@
         var half = b.plugin.studs % 2 ? pitch / 2 : 0;
         M.Body.setPosition(b, { x: Math.round((b.position.x - half) / pitch) * pitch + half, y: b.position.y });
         wake();
-      });
-      canvas.addEventListener("mousemove", function () {
-        if (!held) canvas.style.cursor = bricksAt(mouse.position).length ? "grab" : "";
-        else wake();
-      });
-      canvas.addEventListener("mousedown", wake);
+      };
+      canvas.addEventListener("pointerup", release);
+      canvas.addEventListener("pointercancel", release);
     }
-    canvas.addEventListener("click", function (e) {
-      if (reduce || Date.now() - letGo < 400) return;
-      var b = canvas.getBoundingClientRect(), x = e.clientX - b.left;
-      if (bricksAt({ x: x, y: e.clientY - b.top }).length) return;
-      if (M.Composite.allBodies(world).length > 80) return;
-      brick(x, -40, Math.floor(Math.random() * 40));
-      wake();
-    });
 
     size();
     var t; new ResizeObserver(function () { clearTimeout(t); t = setTimeout(function () { size(); wake(); }, 120); }).observe(canvas);

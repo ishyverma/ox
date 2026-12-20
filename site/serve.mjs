@@ -29,10 +29,14 @@ createServer((request, response) => {
   const ext = extname(file);
   const headers = {
     "content-type": TYPES[ext] ?? "application/octet-stream",
-    "cache-control": ext === ".html" ? "no-cache" : "public, max-age=31536000, immutable",
+    // Revalidate everything: these files change under the same names while you work on them,
+    // and a year-long cache would keep showing the old ones. The font never changes.
+    "cache-control": ext === ".woff2" ? "public, max-age=31536000, immutable" : "no-cache",
+    "last-modified": statSync(file).mtime.toUTCString(),
     "x-content-type-options": "nosniff",
     vary: "accept-encoding",
   };
+  if (request.headers["if-modified-since"] === headers["last-modified"]) return void response.writeHead(304, headers).end();
   const accepts = String(request.headers["accept-encoding"] ?? "");
   const squeeze = ext !== ".woff2" && (accepts.includes("br") ? "br" : accepts.includes("gzip") ? "gzip" : "");
   if (squeeze) headers["content-encoding"] = squeeze;
