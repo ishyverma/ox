@@ -3,616 +3,417 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ox — message a bug, get a pull request</title>
-<meta name="description" content="ox is an open-source coding agent that runs on your laptop. Text it on Telegram, Discord, Slack or WhatsApp; it opens a pull request and learns from what you merge.">
+<meta name="color-scheme" content="dark">
+<title>ox — text a bug, get a pull request</title>
+<meta name="description" content="ox is a coding agent that runs on your laptop. Message it on Telegram, Discord, Slack or WhatsApp; it opens a pull request and learns from what you merge.">
 <link rel="stylesheet" href="font.css">
 <style>
 :root {
-  --paper: #faf8f3; --ink: #141210; --mute: #5f5950; --line: #e4dfd4; --soft: #f1ede4;
-  --blue: #3456df; --blue-soft: #e6ebff; --hide: #a8502a; --horn: #f4e7c9; --muzzle: #eccaa4; --ring: #d9a21b;
-  --green: #2c8a4b; --red: #c23b2a; --amber: #9a6416;
+  --bg: #0a0a0b; --raise: #111113; --line: #232326; --line-2: #2e2e32;
+  --text: #ecebe8; --mute: #9a978f; --faint: #66645f;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: "Figtree", system-ui, sans-serif;
-  --wide: min(1240px, 100% - 2 * clamp(20px, 4vw, 48px));
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --wide: min(1160px, 100% - 2 * clamp(20px, 4vw, 40px));
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 88px; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--mono); -webkit-font-smoothing: antialiased; }
+html { background: var(--bg); color: var(--text); scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
-img, svg { display: block; }
+svg, canvas { display: block; }
 .wrap { width: var(--wide); margin-inline: auto; }
-.h { font-family: "Anybody", var(--sans); font-weight: 850; font-variation-settings: "wdth" 56; text-transform: uppercase; line-height: .9; letter-spacing: -.005em; margin: 0; text-wrap: balance; }
-.lede { font-size: clamp(16px, 1.45vw, 19px); line-height: 1.65; max-width: 34em; margin: 0; text-wrap: pretty; }
+h1, h2, h3 { margin: 0; font-weight: 640; letter-spacing: -0.025em; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
 .mute { color: var(--mute); }
-code { font-family: var(--mono); font-size: .92em; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 6px; }
 
-/* Buttons: an ink outline and a hard shadow, pressed into the page on click. */
-.btn { --sh: 4px; display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border: 2px solid var(--ink); border-radius: 9px;
-  background: var(--paper); color: var(--ink); font: 500 16px/1 var(--mono); text-decoration: none; cursor: pointer;
-  box-shadow: var(--sh) var(--sh) 0 var(--ink); transition: transform .12s ease-out, box-shadow .12s ease-out; white-space: nowrap; }
-.btn:hover { transform: translate(-1px, -1px); box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 var(--ink); }
-.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); transition-duration: .05s; }
-.btn.dark { background: var(--ink); color: var(--paper); box-shadow: var(--sh) var(--sh) 0 #8b857a; }
-.btn.dark:hover { box-shadow: calc(var(--sh) + 1px) calc(var(--sh) + 1px) 0 #8b857a; }
-.btn svg { width: 18px; height: 18px; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 18px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: transparent; color: var(--text); font: 550 15px/1 var(--sans); text-decoration: none; cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease; }
+.btn:active { transform: scale(0.97); }
+.btn.solid { background: var(--text); color: var(--bg); border-color: var(--text); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { border-color: #4a4a50; background: #161619; }
+  .btn.solid:hover { background: #fff; }
+}
+.btn svg { width: 17px; height: 17px; }
 
-/* Top bar: ink, with a faint repeat of the ox's horns. */
-.bar { position: sticky; top: 0; z-index: 20; background-color: var(--ink); color: var(--paper);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='30'%3E%3Cpath d='M9 18c-4 0-7-3-7-8 3 3 6 4 10 4M37 18c4 0 7-3 7-8-3 3-6 4-10 4' fill='none' stroke='%23302c27' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
-.bar .wrap { display: flex; align-items: center; gap: 28px; height: 72px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; margin-right: auto; }
-.brand .mark { width: 42px; height: 42px; border-radius: 50%; background: var(--paper); display: grid; place-items: center; overflow: hidden; }
-.brand .mark svg { width: 38px; height: 38px; margin-top: 4px; }
-.brand b { font: 900 34px/1 "Anybody", var(--sans); font-variation-settings: "wdth" 100; letter-spacing: -.02em; }
-.bar nav { display: flex; gap: 26px; }
-.bar nav a { font: 800 21px/1 "Anybody", var(--sans); font-variation-settings: "wdth" 58; text-transform: uppercase; text-decoration: none; opacity: .92; }
-.bar nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
-.bar .btn { --sh: 3px; padding: 9px 16px; font-size: 15px; border-color: var(--paper); box-shadow: 3px 3px 0 #6d675e; }
+/* Bracket cursor */
+html.has-tc, html.has-tc * { cursor: none !important; }
+.tc { position: fixed; inset: 0; pointer-events: none; z-index: 1000; mix-blend-mode: difference; opacity: 0; }
+.tc i { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border: solid #fff; border-width: 2px 0 0 2px; transform-origin: 0 0; }
+.tc b { position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #fff; transition: scale 120ms var(--ease-out); }
+.tc.press b { scale: .6; }
+.tc span { position: absolute; left: 0; top: 0; font: 500 12px/1 var(--mono); color: #fff; white-space: nowrap; transition: opacity 150ms ease; }
+
+/* Top */
+.top { position: sticky; top: 0; z-index: 10; background: rgba(10,10,11,.82); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 20px/1 var(--sans); letter-spacing: -0.03em; margin-right: auto; }
+.brand pre { margin: 0; font: 700 8.5px/8.5px var(--mono); color: var(--mute); }
+.top nav { display: flex; gap: 24px; font-size: 15px; }
+.top nav a { text-decoration: none; color: var(--mute); transition: color 150ms ease; }
+.top nav a:hover { color: var(--text); }
+.top .btn { height: 36px; padding: 0 14px; font-size: 14px; }
 
 /* Opening */
-.open { padding: clamp(48px, 8vw, 104px) 0 0; }
-.open h1 { font-size: clamp(38px, 9.2vw, 136px); }
-.open h1 span { display: block; }
-.open .row { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; margin-top: clamp(26px, 3vw, 40px); }
-.open .actions { display: flex; gap: 18px; flex-wrap: wrap; }
-.channels { display: flex; gap: clamp(22px, 4vw, 56px); align-items: center; margin: clamp(36px, 4.5vw, 56px) 0 clamp(36px, 4vw, 52px); color: #77706a; flex-wrap: wrap; }
-.channels span { display: inline-flex; align-items: center; gap: 10px; font: 700 clamp(20px, 2vw, 26px)/1 var(--sans); letter-spacing: -.01em; }
-.channels svg { width: 26px; height: 26px; }
-.channels .and { font: 400 15px/1 var(--mono); color: var(--mute); }
+.open { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); gap: clamp(24px, 4vw, 56px); align-items: center; padding: clamp(40px, 7vw, 96px) 0 clamp(32px, 5vw, 64px); }
+.open h1 { font-size: clamp(34px, 5vw, 66px); line-height: 1.02; }
+.open .lede { font-size: clamp(17px, 1.5vw, 20px); color: var(--mute); margin-top: 24px; max-width: 30em; }
+.open .lede b { color: var(--text); font-weight: 550; }
+.open .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.apps { margin-top: 28px; font: 400 13.5px/1.5 var(--mono); color: var(--mute); }
+.ox { position: relative; aspect-ratio: 1 / 0.92; }
+.ox canvas { width: 100%; height: 100%; touch-action: pan-y; }
+.ox figcaption { position: absolute; right: 0; bottom: -6px; font: 400 12px/1 var(--mono); color: var(--faint); }
 
-/* The stage: the sample session, framed in ink, with halftone behind it. */
-.stage { position: relative; padding-bottom: clamp(30px, 4vw, 60px); }
-.stage::before, .stage::after { content: ""; position: absolute; z-index: 0; top: 8%; bottom: 16%; width: 9%;
-  background: radial-gradient(circle, var(--ink) 1.25px, transparent 1.7px) 0 0 / 7px 7px; border: 2px solid var(--ink); }
-.stage::before { left: -4%; transform: skewY(-4deg); -webkit-mask-image: linear-gradient(90deg, #000 30%, transparent); mask-image: linear-gradient(90deg, #000 30%, transparent); }
-.stage::after { right: -4%; transform: skewY(4deg); -webkit-mask-image: linear-gradient(-90deg, #000 30%, transparent); mask-image: linear-gradient(-90deg, #000 30%, transparent); }
-.frame { position: relative; z-index: 1; border: 3px solid var(--ink); border-radius: 4px; background: var(--paper); padding: 10px; box-shadow: 10px 10px 0 var(--ink); }
-.caption { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 26px; font-size: 14px; color: var(--mute); }
-.caption button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+/* A dithered rule between sections */
+.rule { height: 28px; width: 100%; }
 
-/* The app: three panes, the same layout as the dashboard. */
-.app { display: grid; grid-template-columns: 270px minmax(0, 1fr) minmax(0, 1.05fr); gap: 10px; font: 400 14.5px/1.45 var(--sans); min-height: 600px; }
-.pane { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.pane-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 52px; }
-.pane-top .grow { flex: 1; }
-.ico { width: 18px; height: 18px; color: #77706a; flex: none; }
-.sec { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; font-weight: 600; font-size: 15px; }
-.sec small { font-weight: 500; color: var(--mute); font-size: 13px; }
-.herd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 12px 6px; }
-.herd div { text-align: center; padding: 8px 4px 6px; border-radius: 12px; font-size: 13px; color: var(--mute); }
-.herd div.on { background: var(--soft); color: var(--ink); font-weight: 600; }
-.herd svg { width: 56px; height: 56px; margin: 0 auto 4px; border-radius: 12px; background: var(--tile, #f6e6d4); padding: 4px; }
-.task { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 10px 16px; border-top: 1px solid #f1ede6; }
-.task b { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.task i { font-style: normal; color: var(--mute); font-size: 13px; }
-.task .meta { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--mute); }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 6px; background: var(--soft); font-size: 12px; font-weight: 600; color: #6a6157; }
-.v { font-weight: 650; font-size: 12.5px; }
-.v.clean { color: var(--green); } .v.edited { color: var(--amber); } .v.closed { color: var(--red); } .v.open { color: var(--blue); }
-.tab { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: var(--soft); font-weight: 600; }
-.tab svg { width: 20px; height: 20px; border-radius: 5px; background: #f6e6d4; }
-.thread { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-.msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; background: var(--soft); }
-.msg.me { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 5px; }
-.who { display: flex; gap: 10px; align-items: flex-end; }
-.who > svg { width: 30px; height: 30px; flex: none; border-radius: 8px; background: #f6e6d4; padding: 2px; }
-.who .msg { border-bottom-left-radius: 5px; }
-.steps { display: grid; gap: 5px; padding-left: 40px; font-size: 13.5px; color: var(--mute); }
-.steps span b { color: var(--ink); font-weight: 600; }
-.prchip { align-self: flex-start; margin-left: 40px; display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 600; text-decoration: none; }
-.prchip svg { width: 16px; height: 16px; }
-.say { margin: 0 14px 10px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; color: #9a938a; display: flex; justify-content: space-between; align-items: center; }
-.say .send { width: 32px; height: 32px; border-radius: 9px; background: var(--blue); display: grid; place-items: center; }
-.say .send svg { width: 16px; height: 16px; color: #fff; }
-.model { display: flex; justify-content: space-between; padding: 0 16px 12px; font-size: 13px; color: var(--mute); }
-.model b { color: var(--ink); font-weight: 600; }
-.pills { display: flex; gap: 6px; padding: 12px 14px; border-bottom: 1px solid var(--line); align-items: center; }
-.pill { padding: 5px 11px; border-radius: 8px; border: 1px solid var(--line); font-weight: 550; font-size: 13.5px; }
-.pill.on { background: var(--soft); }
-.pills .go { margin-left: auto; background: var(--blue); color: #fff; border-color: var(--blue); }
-.detail { padding: 18px 20px; overflow: hidden; }
-.detail h3 { font: 650 22px/1.25 var(--sans); margin: 0 0 6px; letter-spacing: -.01em; }
-.by { display: flex; gap: 8px; align-items: center; color: var(--mute); font-size: 13.5px; margin-bottom: 16px; }
-.by svg { width: 20px; height: 20px; }
-.facts { display: grid; grid-template-columns: 112px 1fr; gap: 9px 12px; font-size: 14px; margin: 0; }
-.facts dt { color: var(--mute); }
-.facts dd { margin: 0; font-weight: 550; }
-.plus { color: var(--green); } .minus { color: var(--red); }
-.detail p { margin: 16px 0; color: #3d3833; }
-.notes { display: grid; gap: 8px; }
-.note { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; font-size: 13.5px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; }
-.note .k { font-size: 11.5px; font-weight: 700; color: var(--hide); }
-.note .r { font-variant-numeric: tabular-nums; font-weight: 600; }
-.reveal { opacity: 0; transform: translateY(6px); transition: opacity .32s ease-out, transform .32s ease-out; }
-.reveal.in { opacity: 1; transform: none; }
+section.part { padding: clamp(56px, 8vw, 112px) 0; }
+.part > .wrap > header { max-width: 40em; margin-bottom: clamp(28px, 4vw, 48px); }
+.part h2 { font-size: clamp(32px, 4.2vw, 52px); line-height: 1.05; }
+.part header p { margin-top: 14px; color: var(--mute); font-size: 18px; }
 
-/* Sections */
-.sect { padding: clamp(72px, 10vw, 140px) 0 0; }
-.head { margin-bottom: clamp(28px, 4vw, 48px); }
-.head h2, .big-h { font-size: clamp(46px, 6.6vw, 96px); }
-.head .lede { margin-top: 18px; }
-.badge { width: 84px; height: 84px; border-radius: 50%; border: 3px solid var(--ink); background: var(--b, #dfe6ff); display: grid; place-items: center; margin-bottom: 18px; overflow: hidden; }
-.badge svg { width: 62px; height: 62px; margin-top: 8px; }
-
-/* A strip of comic panels with slanted gutters. */
-.strip { display: grid; grid-template-columns: repeat(5, 1fr); border: 3px solid var(--ink); background: var(--ink); gap: 3px; }
-.panel { background: var(--paper); padding: 22px 20px 26px; min-height: 270px; display: flex; flex-direction: column; gap: 12px; }
-.panel:nth-child(odd) { clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%); }
-.panel:nth-child(even) { clip-path: polygon(4% 0, 100% 0, 100% 100%, 0 100%); margin-left: -12px; padding-left: 30px; }
-.panel h3 { font-size: clamp(30px, 2.8vw, 40px); }
-.panel p { margin: 0; font-size: 14.5px; line-height: 1.6; }
-.panel .fig { margin-top: auto; font-size: 13px; color: var(--mute); border-top: 2px dashed var(--line); padding-top: 12px; }
-.panel .fig b { color: var(--ink); font-weight: 600; }
-
-/* Channels: comic panels drawn as polygons, so the borders slant too. */
-.comic { display: grid; grid-template-columns: 1.08fr 1fr; }
-.cell { position: relative; padding: clamp(26px, 3vw, 40px); min-height: 360px; }
-.cell > svg.edge { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: visible; pointer-events: none; }
-.cell > svg.edge polygon { fill: var(--paper); stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.cell > *:not(.edge) { position: relative; z-index: 1; }
-.cell h3 { font-size: clamp(38px, 4vw, 58px); margin-bottom: 14px; }
-.cell p { margin: 0; max-width: 31em; font-size: 15px; }
-.cell.right { text-align: right; }
-.cell.right p { margin-left: auto; }
-.dm { margin-top: 26px; width: min(470px, 100%); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 16px 18px; font: 400 14.5px/1.5 var(--sans); box-shadow: 6px 6px 0 var(--ink); text-align: left; }
-.dm .line { display: grid; grid-template-columns: 34px 1fr; gap: 10px; margin-top: 12px; }
-.dm .line:first-child { margin-top: 0; }
-.dm .av { width: 34px; height: 34px; border-radius: 8px; background: #d9d3c8; display: grid; place-items: center; overflow: hidden; }
-.dm .av svg { width: 30px; height: 30px; }
-.dm b { font-weight: 700; } .dm small { color: var(--mute); margin-left: 6px; font-size: 12px; }
-.dm .app-tag { font-size: 10px; font-weight: 700; background: #ece8e0; color: #6a6157; padding: 1px 4px; border-radius: 3px; margin-left: 4px; }
-.dm a { color: var(--blue); text-decoration: none; }
-.tiles { display: flex; gap: 14px; justify-content: flex-end; margin-top: 34px; flex-wrap: wrap; }
-.tile { width: 84px; height: 84px; border: 2.5px solid var(--ink); border-radius: 14px; background: #fff; display: grid; place-items: center; box-shadow: 4px 5px 0 var(--ink); transition: transform .18s ease-out; }
-.tile:nth-child(1) { transform: rotate(-9deg) translateY(10px); } .tile:nth-child(2) { transform: rotate(6deg); }
-.tile:nth-child(3) { transform: rotate(-4deg) translateY(-6px); } .tile:nth-child(4) { transform: rotate(8deg) translateY(4px); }
-.tile:hover { transform: rotate(0) translateY(-4px); }
-.tile svg { width: 40px; height: 40px; }
-.route { display: grid; gap: 12px; margin-top: 24px; }
-.route div { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.verb { padding: 4px 14px; border: 2px solid currentColor; border-radius: 999px; font-weight: 700; font-size: 15px; }
-.verb.get { color: var(--green); background: #e5f3e9; } .verb.post { color: var(--blue); background: var(--blue-soft); }
-.path { padding: 6px 14px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; font-size: 14.5px; box-shadow: 3px 3px 0 var(--ink); }
-.path em { font-style: normal; color: var(--green); border: 1.5px solid #9fd0ad; border-radius: 6px; padding: 0 6px; margin-left: 6px; }
+/* How a task goes */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: s; }
+.steps button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 28px 1fr; gap: 4px 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid transparent; transition: background-color 180ms ease, border-color 180ms ease; }
+.steps button::before { counter-increment: s; content: counter(s); font: 500 13px/1.6 var(--mono); color: var(--faint); grid-row: span 2; }
+.steps b { font-weight: 600; font-size: 17px; }
+.steps span { grid-column: 2; color: #807d77; font-size: 15px; line-height: 1.5; transition: color 180ms ease; }
+.steps b { color: var(--mute); transition: color 180ms ease; }
+.steps button[aria-current="true"] { background: var(--raise); border-color: var(--line); }
+.steps button[aria-current="true"]::before { color: var(--text); }
+.steps button[aria-current="true"] span { color: var(--mute); }
+.steps button[aria-current="true"] b { color: var(--text); }
+.board { position: relative; border: 1px solid var(--line); border-radius: 18px; background: #0d0d0f; padding: 22px; }
+.board canvas { width: 100%; aspect-ratio: 1; touch-action: pan-y; }
+.status { display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font: 400 13.5px/1.4 var(--mono); }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); flex: none; }
+.status.busy .dot { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+/* The agent at work: a band of light moving across brushed metal. */
+.shimmer { background: linear-gradient(100deg, #6f6d68 0%, #6f6d68 35%, #f6f5f1 48%, #6f6d68 62%, #6f6d68 100%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 1.9s linear infinite; }
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+.status .what { color: var(--mute); margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Memory */
-.ledger { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); align-items: start; }
-.rules { border-top: 3px solid var(--ink); }
-.rule { display: grid; grid-template-columns: 220px 1fr; gap: 22px; padding: 22px 0; border-bottom: 2px solid var(--ink); }
-.rule h3 { font-size: 30px; }
-.rule p { margin: 0; font-size: 15px; }
-.rule .tally { font: 800 15px/1 var(--mono); margin-top: 10px; display: inline-block; padding: 4px 8px; border: 2px solid currentColor; border-radius: 6px; }
-.card { border: 3px solid var(--ink); border-radius: 14px; background: #fff; box-shadow: 8px 8px 0 var(--ink); padding: 22px; font: 400 15px/1.5 var(--sans); position: sticky; top: 104px; }
-.card h4 { margin: 0 0 4px; font: 600 13px/1 var(--mono); color: var(--mute); }
-.card .subject { font: 700 21px/1.3 var(--sans); margin: 8px 0 6px; }
-.meter { display: flex; gap: 4px; margin: 16px 0 8px; }
-.meter i { flex: 1; height: 12px; border: 2px solid var(--ink); border-radius: 3px; background: #fff; }
-.meter i.up { background: var(--green); } .meter i.down { background: var(--red); }
-.card .foot { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--mute); }
-.card hr { border: 0; border-top: 2px dashed var(--line); margin: 18px 0; }
+.memory { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+.ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.ledger li { display: grid; grid-template-columns: 64px 1fr; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.ledger .n { font: 600 15px/1.5 var(--mono); }
+.ledger b { font-weight: 600; display: block; }
+.ledger p { color: var(--mute); font-size: 15.5px; }
+.notes { display: grid; gap: 16px; }
+.note { position: relative; border-radius: 16px; padding: 20px 22px; border: 1px solid var(--line); background: var(--raise); will-change: transform; }
+.note .kind { font: 500 12.5px/1 var(--mono); color: var(--mute); }
+.note h3 { font-size: 20px; margin: 10px 0 6px; letter-spacing: -0.01em; }
+.note p { color: var(--mute); font-size: 15px; }
+.note .score { display: flex; gap: 14px; align-items: center; margin-top: 16px; font: 500 13px/1 var(--mono); color: var(--mute); }
+.cells { display: flex; gap: 3px; }
+.cells i { width: 12px; height: 12px; border-radius: 2px; background: #1c1c1f; border: 1px solid #2c2c30; }
+.cells i.up { background: var(--text); border-color: var(--text); }
+/* A proved note gets a metal finish, with the light following the pointer. */
+.note.metal { border-color: #5a5a5e; color: #111;
+  background:
+    radial-gradient(120% 80% at var(--gx, 30%) var(--gy, 20%), rgba(255,255,255,.95), rgba(255,255,255,0) 45%),
+    repeating-linear-gradient(115deg, rgba(255,255,255,.06) 0 2px, rgba(0,0,0,.05) 2px 4px),
+    linear-gradient(135deg, #8e8e93 0%, #d9d9dc 30%, #9b9ba0 55%, #e4e4e6 78%, #8a8a8f 100%); }
+.note.metal .kind, .note.metal p, .note.metal .score { color: #3a3a3d; }
+.note.metal h3 { color: #0d0d0e; }
+.note.metal .cells i { background: rgba(0,0,0,.08); border-color: rgba(0,0,0,.25); }
+.note.metal .cells i.up { background: #111; border-color: #111; }
+.note.metal .tag { margin-left: auto; padding: 3px 8px; border-radius: 6px; background: #111; color: #e9e9ea; font-size: 12px; }
+/* A retired note dissolves into dither. */
+.note.gone { overflow: hidden; }
+.note.gone h3 { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--mute); }
+.note.gone canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .55; }
 
-/* Chart */
-.chart { border: 3px solid var(--ink); background: #fff; padding: clamp(16px, 3vw, 36px); margin: 0; }
-.chart svg { width: 100%; height: auto; overflow: visible; }
-.chart text { font-family: var(--mono); font-size: 13px; fill: var(--mute); }
-.chart .lab { font: 700 13px var(--sans); fill: #fff; }
+/* Channels */
+.apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.app { padding: 24px 22px 26px; border-right: 1px solid var(--line); }
+.app:last-child { border-right: 0; }
+.app svg { width: 24px; height: 24px; color: var(--text); }
+.app h3 { font-size: 19px; margin: 18px 0 8px; }
+.app p { color: var(--mute); font-size: 15px; }
+.app code { display: inline-block; margin-top: 14px; padding: 4px 8px; border-radius: 6px; background: var(--raise); border: 1px solid var(--line); color: var(--text); }
 
-/* Keys and setup */
-.keys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
-.list { display: grid; gap: 22px; margin: 34px 0 0; padding: 0; list-style: none; }
-.list li { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
-.list li > span { width: 34px; height: 34px; border: 2px solid var(--ink); border-radius: 8px; display: grid; place-items: center; background: #fff; box-shadow: 2px 2px 0 var(--ink); }
-.list svg { width: 18px; height: 18px; }
-.list b { display: block; font: 800 22px/1.05 "Anybody", var(--sans); font-variation-settings: "wdth" 60; text-transform: uppercase; margin-bottom: 4px; }
-.list p { margin: 0; font-size: 15px; }
-.term { border: 3px solid var(--ink); border-radius: 12px; background: var(--ink); color: #e9e4da; box-shadow: 8px 8px 0 #b9b2a6; overflow: hidden; }
-.term .top { display: flex; align-items: center; gap: 7px; padding: 12px 14px; border-bottom: 1px solid #2d2925; font-size: 13px; color: #a29b8f; }
-.term .top i { width: 11px; height: 11px; border-radius: 50%; background: #3a3530; }
-.term .top span { margin-left: 8px; }
-.term .top button { all: unset; margin-left: auto; cursor: pointer; font-size: 13px; color: #e9e4da; border: 1px solid #4a443d; border-radius: 6px; padding: 3px 9px; }
-.term pre { margin: 0; padding: 18px 20px 22px; font: 400 14.5px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.term .c { color: #8d877c; } .term .k { color: #f0c36b; } .term .p { color: #7fb0ff; }
+/* Run it */
+.run { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+.facts { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 14px; }
+.facts li { padding-left: 22px; position: relative; color: var(--mute); font-size: 15.5px; }
+.facts li::before { content: ""; position: absolute; left: 0; top: .62em; width: 8px; height: 8px; background: var(--faint); border-radius: 2px; }
+.facts b { color: var(--text); font-weight: 550; }
+.term { border: 1px solid var(--line); border-radius: 14px; background: #0d0d0f; overflow: hidden; }
+.term .bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 400 12.5px/1 var(--mono); color: var(--faint); }
+.term .bar button { margin-left: auto; height: 28px; padding: 0 10px; font-size: 12.5px; }
+.term pre { margin: 0; padding: 18px 20px 22px; font: 400 14px/1.8 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #d6d4cf; }
+.term .c { color: var(--faint); }
 
-/* Honest limits */
-.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 3px solid var(--ink); }
-.limit { padding: 28px 26px 30px; border-right: 3px solid var(--ink); }
-.limit:last-child { border-right: 0; }
-.limit h3 { font-size: 34px; margin-bottom: 12px; }
-.limit p { margin: 0; font-size: 15px; }
+/* The end */
+.end { padding: clamp(40px, 6vw, 80px) 0 24px; border-top: 1px solid var(--line); }
+.end .row { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; }
+.end h2 { font-size: clamp(28px, 3.4vw, 40px); max-width: 16em; }
+.mark { width: 100%; margin-top: clamp(28px, 4vw, 56px); }
+.mark text { font: 760 360px/1 var(--sans); letter-spacing: -0.05em; }
+footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 20px 0 36px; font-size: 13.5px; color: var(--faint); }
 
-/* Close */
-.close { padding: clamp(84px, 12vw, 170px) 0 clamp(50px, 6vw, 80px); }
-.close .inner { display: grid; grid-template-columns: auto 1fr; gap: clamp(24px, 4vw, 56px); align-items: center; }
-.close h2 { font-size: clamp(60px, 10vw, 150px); }
-.close .big { width: clamp(150px, 22vw, 290px); height: auto; filter: drop-shadow(8px 8px 0 var(--ink)); }
-.close .actions { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 28px; }
-footer { border-top: 3px solid var(--ink); padding: 24px 0 40px; font-size: 14px; color: var(--mute); }
-footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.in-view { opacity: 0; transform: translateY(10px); transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
+.in-view.seen { opacity: 1; transform: none; }
 
-@media (max-width: 1080px) {
-  .app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .app .side { display: none; }
-  .strip { grid-template-columns: 1fr 1fr; }
-  .panel:nth-child(n) { clip-path: none; margin-left: 0; padding-left: 20px; }
-  .panel:last-child { grid-column: 1 / -1; }
-  .comic { grid-template-columns: 1fr; }
-  .cell.right { text-align: left; } .cell.right p { margin-left: 0; } .tiles { justify-content: flex-start; }
-  .cell.right .dm { margin-left: 0 !important; }
-  .ledger, .keys { grid-template-columns: 1fr; }
-  .card { position: static; }
-  .bar nav { display: none; }
+@media (max-width: 900px) {
+  .open, .flow, .memory, .run { grid-template-columns: minmax(0, 1fr); }
+  .status { flex-wrap: wrap; } .status .what { margin-left: 18px; width: 100%; }
+  .ox { max-width: 520px; width: 100%; margin: 0 auto; }
+  .apps-grid { grid-template-columns: 1fr 1fr; }
+  .app:nth-child(2) { border-right: 0; }
+  .app:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+  .top nav { display: none; }
 }
-@media (max-width: 720px) {
-  .open .row { grid-template-columns: 1fr; }
-  .app { grid-template-columns: 1fr; min-height: 0; }
-  .app .info { display: none; }
-  .strip { grid-template-columns: 1fr; }
-  .rule { grid-template-columns: 1fr; gap: 8px; }
-  .limits { grid-template-columns: 1fr; }
-  .limit { border-right: 0; border-bottom: 3px solid var(--ink); }
-  .limit:last-child { border-bottom: 0; }
-  .close .inner { grid-template-columns: 1fr; }
-  .stage::before, .stage::after { display: none; }
-  .frame { box-shadow: 6px 6px 0 var(--ink); padding: 6px; }
-  .bar .wrap { gap: 14px; }
+@media (max-width: 560px) {
+  .apps-grid { grid-template-columns: 1fr; }
+  .app { border-right: 0; border-bottom: 1px solid var(--line); }
+  .app:last-child { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .reveal, .btn, .tile { transition: none; }
+  .shimmer, .status.busy .dot { animation: none; }
+  .shimmer { color: var(--text); background: none; }
+  .in-view { transform: none; transition: opacity 300ms ease; }
 }
 </style>
 </head>
 <body>
 
-<!-- The ox, drawn once and reused. Colors come from CSS variables on each use. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="ox" viewBox="0 0 120 120">
-    <g stroke="#141210" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M38 33C22 33 9 25 7 8c10 10 21 13 34 12z" fill="var(--horn, #f4e7c9)"/>
-      <path d="M82 33c16 0 29-8 31-25-10 10-21 13-34 12z" fill="var(--horn, #f4e7c9)"/>
-      <path d="M33 45c-11-3-20 1-25 8 9 5 18 5 26 0z" fill="var(--hide, #a8502a)"/>
-      <path d="M87 45c11-3 20 1 25 8-9 5-18 5-26 0z" fill="var(--hide, #a8502a)"/>
-      <path d="M60 19c-18 0-29 10-29 27 0 12 3 22 6 30 3 9 4 18 9 24 4 5 9 8 14 8s10-3 14-8c5-6 6-15 9-24 3-8 6-18 6-30 0-17-11-27-29-27z" fill="var(--hide, #a8502a)"/>
-      <path d="M46 23c4 8 10 10 14 5 4 5 10 3 14-5" fill="none"/>
-      <path d="M40 45l12 4M80 45l-12 4" fill="none"/>
-      <ellipse cx="60" cy="86" rx="19" ry="14" fill="var(--muzzle, #eccaa4)"/>
-    </g>
-    <ellipse cx="47" cy="57" rx="4.5" ry="6" fill="#141210"/><ellipse cx="73" cy="57" rx="4.5" ry="6" fill="#141210"/>
-    <circle cx="48.6" cy="55" r="1.6" fill="#fff"/><circle cx="74.6" cy="55" r="1.6" fill="#fff"/>
-    <ellipse cx="53" cy="85" rx="3" ry="4.2" fill="#141210"/><ellipse cx="67" cy="85" rx="3" ry="4.2" fill="#141210"/>
-    <path d="M53 97a7 7 0 0 0 14 0" fill="none" stroke="var(--ring, #d9a21b)" stroke-width="4" stroke-linecap="round"/>
-  </symbol>
   <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1 2.8.8.1-.6.3-1 .6-1.3-2.1-.2-4.3-1-4.3-4.7 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.2 4.5-4.3 4.7.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5Z"/></symbol>
   <symbol id="i-telegram" viewBox="0 0 24 24"><path fill="currentColor" d="M21.4 4.2 2.9 11.3c-1.2.5-1.2 1.2 0 1.6l4.6 1.4 1.8 5.4c.2.6.4.8.8.8.4 0 .6-.2.9-.4l2.2-2.2 4.6 3.4c.8.5 1.4.2 1.6-.8l3-14.3c.3-1.3-.5-1.9-1.4-1.5ZM9.6 14.2l8.6-5.4c.4-.3.8-.1.5.2l-7.1 6.4-.3 3.2-1.7-4.4Z"/></symbol>
   <symbol id="i-discord" viewBox="0 0 24 24"><path fill="currentColor" d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.3 15.3 0 0 0-5.4 0L8.8 4a16.6 16.6 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.8a16.7 16.7 0 0 0 5.1 2.6l1.1-1.8c-.6-.2-1.2-.5-1.7-.9l.4-.3a11.9 11.9 0 0 0 10.8 0l.4.3c-.5.4-1.1.7-1.7.9l1.1 1.8a16.6 16.6 0 0 0 5.1-2.6c.4-4.4-.7-8.2-3-11.5ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></symbol>
   <symbol id="i-slack" viewBox="0 0 24 24"><g fill="currentColor"><rect x="7.6" y="2" width="3.6" height="11" rx="1.8"/><rect x="12.8" y="11" width="3.6" height="11" rx="1.8"/><rect x="11" y="7.6" width="11" height="3.6" rx="1.8"/><rect x="2" y="12.8" width="11" height="3.6" rx="1.8"/></g></symbol>
   <symbol id="i-whatsapp" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5a9.4 9.4 0 0 0-8.1 14.2L2.6 21.5l4.9-1.3A9.4 9.4 0 1 0 12 2.5Zm0 17.1c-1.5 0-2.9-.4-4.1-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A7.7 7.7 0 1 1 12 19.6Zm4.3-5.8c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.3 6.3 0 0 1-3.1-2.7c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.7-1.7c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.7.3 2.8 2.8 0 0 0-.9 2.1 4.9 4.9 0 0 0 1 2.6 11.2 11.2 0 0 0 4.3 3.8c1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.3Z"/></symbol>
-  <symbol id="i-pr" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="18.5" r="2.3"/><path d="M6.5 7.8v8.4M17.5 16.2V10a3 3 0 0 0-3-3h-4m0 0 2.3-2.3M10.5 7l2.3 2.3"/></g></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M6 11l6-6 6 6"/></symbol>
-  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4.5"/><path d="m11.5 11.5 8-8M16 7l3 3"/></g></symbol>
-  <symbol id="i-coin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></g></symbol>
-  <symbol id="i-home" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/></g></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
 </svg>
 
-<header class="bar">
+<header class="top">
   <div class="wrap">
-    <a class="brand" href="#" rel="home" aria-label="ox, home">
-      <span class="mark"><svg aria-hidden="true"><use href="#ox"/></svg></span><b>ox</b>
-    </a>
+    <a class="brand cursor-target" href="#" rel="home" aria-label="ox, home"><pre aria-hidden="true">^__^
+(oo)</pre>ox</a>
     <nav aria-label="Sections">
-      <a href="#how">How it works</a>
-      <a href="#channels">Channels</a>
-      <a href="#memory">Memory</a>
-      <a href="#setup">Setup</a>
+      <a class="cursor-target" href="#how">How it works</a>
+      <a class="cursor-target" href="#memory">Memory</a>
+      <a class="cursor-target" href="#apps">Chat apps</a>
+      <a class="cursor-target" href="#run">Run it</a>
     </nav>
-    <a class="btn" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
+    <a class="btn cursor-target" href="https://github.com/ishyverma/ox" data-cursor-label="source"><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</a>
   </div>
 </header>
 
 <main>
-<section class="open wrap" aria-labelledby="title">
-  <h1 class="h" id="title"><span>Message it a bug.</span><span>Get a pull request.</span></h1>
-  <div class="row">
-    <p class="lede">ox is an open-source coding agent that runs on your laptop. Text it from your phone; it reads the repository, opens a pull request, and learns from what you merge.</p>
+<section class="wrap open" aria-labelledby="title">
+  <div>
+    <h1 id="title">Text a bug.<br>Get a pull request.</h1>
+    <p class="lede">ox is a coding agent that runs on your laptop. <b>Message it what's wrong</b>, it reads your repository and <b>opens a pull request</b>. Then it watches what you do with it, and gets better.</p>
     <div class="actions">
-      <a class="btn dark" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
-      <a class="btn" href="#setup">Run the demo</a>
+      <a class="btn solid cursor-target" href="https://github.com/ishyverma/ox" data-cursor-label="open source"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
+      <a class="btn cursor-target" href="#run" data-cursor-label="no keys needed">Try the demo</a>
     </div>
+    <p class="apps">Telegram · Discord · Slack · WhatsApp → GitHub</p>
   </div>
-  <div class="channels" aria-label="Works with">
-    <span><svg aria-hidden="true"><use href="#i-telegram"/></svg>Telegram</span>
-    <span><svg aria-hidden="true"><use href="#i-discord"/></svg>Discord</span>
-    <span><svg aria-hidden="true"><use href="#i-slack"/></svg>Slack</span>
-    <span><svg aria-hidden="true"><use href="#i-whatsapp"/></svg>WhatsApp</span>
-    <span class="and" aria-hidden="true">→</span>
-    <span><svg aria-hidden="true"><use href="#i-github"/></svg>GitHub</span>
-  </div>
-
-  <div class="stage">
-    <div class="frame">
-      <div class="app" id="app" aria-label="A sample session in the ox dashboard">
-        <aside class="pane side">
-          <div class="pane-top"><svg class="ico" style="width:28px;height:28px" aria-hidden="true"><use href="#ox"/></svg><span class="grow"></span><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></div>
-          <div class="sec">Repositories <small>3</small></div>
-          <div class="herd">
-            <div class="on"><svg aria-hidden="true"><use href="#ox"/></svg>dply</div>
-            <div><svg style="--tile:#dfe6ff;--hide:#4a5fc4" aria-hidden="true"><use href="#ox"/></svg>api</div>
-            <div><svg style="--tile:#e2f1e5;--hide:#3c7a4c" aria-hidden="true"><use href="#ox"/></svg>site</div>
-          </div>
-          <div class="sec">Tasks <small>this week</small></div>
-          <div class="task"><b>Plural in the cron error</b><i>now</i><div class="meta"><span class="chip">dply</span>#141 <span class="v open">open</span></div></div>
-          <div class="task"><b>Probe / for Go apps</b><i>5h</i><div class="meta"><span class="chip">dply</span>#140 <span class="v clean">merged</span></div></div>
-          <div class="task"><b>Bump pnpm in CI</b><i>1d</i><div class="meta"><span class="chip">dply</span>#139 <span class="v edited">merged, edited</span></div></div>
-          <div class="task"><b>Add --json to releases</b><i>2d</i><div class="meta"><span class="chip">api</span>#88 <span class="v closed">closed</span></div></div>
-          <div class="task"><b>Fix the footer links</b><i>3d</i><div class="meta"><span class="chip">site</span>#12 <span class="v clean">merged</span></div></div>
-        </aside>
-
-        <section class="pane chat">
-          <div class="pane-top"><span class="tab"><svg aria-hidden="true"><use href="#ox"/></svg>dply</span><span class="chip"><svg style="width:13px;height:13px" aria-hidden="true"><use href="#i-telegram"/></svg>Telegram</span><span class="grow"></span></div>
-          <div class="thread" id="thread">
-            <div class="msg me reveal">the cron error says "1 parts" instead of "1 part"</div>
-            <div class="who reveal"><svg aria-hidden="true"><use href="#ox"/></svg><div class="msg">On it. I know 4 things about dply that apply here.</div></div>
-            <div class="steps reveal">
-              <span>Recalled <b>tests</b>, <b>error messages</b> and 2 more</span>
-              <span>Read <b>src/cron.ts</b></span>
-              <span>Staged <b>src/cron.ts</b></span>
-              <span>Learned <b>the plural helper lives in src/text.ts</b></span>
-            </div>
-            <div class="who reveal"><svg aria-hidden="true"><use href="#ox"/></svg><div class="msg">Used the existing plural() helper instead of a new ternary. I couldn't run the tests, and the pull request says so.</div></div>
-            <a class="prchip reveal" href="#memory"><svg aria-hidden="true"><use href="#i-pr"/></svg>dply#141: Say "1 part", not "1 parts" ›</a>
-          </div>
-          <div class="say">Reply to carry on this task<span class="send"><svg aria-hidden="true"><use href="#i-send"/></svg></span></div>
-          <div class="model"><span><b>Claude Opus 5.5</b> · high effort</span><span>$0.21 · 38K tokens</span></div>
-        </section>
-
-        <section class="pane info">
-          <div class="pills"><span class="pill on">Overview</span><span class="pill">Memory</span><span class="pill">Diff</span><span class="pill go">Open on GitHub</span></div>
-          <div class="detail">
-            <h3>Say "1 part", not "1 parts"</h3>
-            <div class="by"><svg aria-hidden="true"><use href="#ox"/></svg>ox · dply#141 · 2 min ago</div>
-            <dl class="facts">
-              <dt>Status</dt><dd>Ready for review</dd>
-              <dt>Grade</dt><dd>Waits for your merge</dd>
-              <dt>Branch</dt><dd>ox/cron-plural-k2f1 → main <span class="plus">+3</span> <span class="minus">−1</span></dd>
-              <dt>Asked from</dt><dd>Telegram</dd>
-              <dt>Budget</dt><dd>$1.04 of $5.00 today</dd>
-            </dl>
-            <p>Formats the schedule's part count with plural() from src/text.ts, the helper the release notes already use.</p>
-            <div class="sec" style="padding:0 0 8px">Notes this task started with</div>
-            <div class="notes">
-              <div class="note"><span class="k">command</span><span>Run the suite with pnpm test</span><span class="r"><span class="plus">+6</span> <span class="minus">−0</span></span></div>
-              <div class="note"><span class="k">convention</span><span>Every UserError has a fix</span><span class="r"><span class="plus">+2</span> <span class="minus">−1</span></span></div>
-              <div class="note"><span class="k">layout</span><span>Pricing is src/estimate.ts</span><span class="r"><span class="plus">+3</span> <span class="minus">−0</span></span></div>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-    <div class="caption"><span>A sample session, not a recording. The dashboard ships with invented demo data so you can look around before setting anything up.</span><button type="button" id="replay">Play it again</button></div>
-  </div>
-</section>
-
-<section class="sect wrap" id="how" aria-labelledby="how-h">
-  <div class="head">
-    <div class="badge" style="--b:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></div>
-    <h2 class="h" id="how-h">How a task goes</h2>
-    <p class="lede">No container and no clone. ox reads and writes through GitHub's API, so the only thing running on your laptop is the conversation.</p>
-  </div>
-  <div class="strip">
-    <div class="panel"><h3 class="h">You text it</h3><p>Name the repository first, or don't if you only have one: "dply: the cron error says 1 parts".</p><div class="fig">Telegram, Discord, Slack or WhatsApp</div></div>
-    <div class="panel"><h3 class="h">It remembers</h3><p>Before the model sees anything, ox picks the notes that apply: commands, conventions, rules you gave it, its own past mistakes.</p><div class="fig">Up to <b>12 notes</b>, best first</div></div>
-    <div class="panel"><h3 class="h">It reads</h3><p>Lists the files, searches the code, reads what it needs and stages whole-file edits. It writes down anything worth knowing next time.</p><div class="fig">At most <b>40 turns</b>, then it stops</div></div>
-    <div class="panel"><h3 class="h">It opens a PR</h3><p>One commit, one pull request, and a plain note that the tests were not run. If it isn't sure, it asks you instead.</p><div class="fig">Reply to update the <b>same</b> pull request</div></div>
-    <div class="panel"><h3 class="h">You decide</h3><p>Merge it, fix it or close it. Every fifteen minutes ox checks what happened, and that grade is what it learns from.</p><div class="fig">Graded by <b>you</b>, not by itself</div></div>
-  </div>
-</section>
-
-<section class="sect wrap" id="channels" aria-labelledby="ch-h">
-  <div class="head">
-    <div class="badge" style="--b:#dfe6ff"><svg style="--hide:#4a5fc4" aria-hidden="true"><use href="#ox"/></svg></div>
-    <h2 class="h" id="ch-h">Wherever you already type</h2>
-  </div>
-  <div class="comic">
-    <div class="cell">
-      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 93,0 100,100 0,94"/></svg>
-      <h3 class="h">Slack</h3>
-      <p>A direct message to your own Slack app, over Socket Mode, so nothing on your laptop needs a public address. Slack keeps "/" for itself, so commands start with "!".</p>
-      <div class="dm" aria-label="A sample Slack conversation">
-        <div class="line"><span class="av"></span><div><b>you</b><small>2:41 PM</small><div>dply: the cron error says "1 parts"</div></div></div>
-        <div class="line"><span class="av" style="background:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></span><div><b>ox</b><span class="app-tag">APP</span><small>2:44 PM</small><div>Used the existing plural() helper. I couldn't run the tests. <a href="#how">dply#141</a></div></div></div>
-        <div class="line"><span class="av"></span><div><b>you</b><small>2:46 PM</small><div>!status</div></div></div>
-      </div>
-    </div>
-    <div class="cell right">
-      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 100,0 100,100 7,100"/></svg>
-      <h3 class="h">Four apps, one owner</h3>
-      <p>Turn on any of them, or all four. Each one answers a single person: you. A message from anyone else is dropped without a reply.</p>
-      <div class="tiles">
-        <span class="tile" title="Telegram"><svg style="color:#2a9ed8" aria-hidden="true"><use href="#i-telegram"/></svg></span>
-        <span class="tile" title="Discord"><svg style="color:#5865f2" aria-hidden="true"><use href="#i-discord"/></svg></span>
-        <span class="tile" title="Slack"><svg style="color:#4a154b" aria-hidden="true"><use href="#i-slack"/></svg></span>
-        <span class="tile" title="WhatsApp"><svg style="color:#1faa53" aria-hidden="true"><use href="#i-whatsapp"/></svg></span>
-      </div>
-    </div>
-    <div class="cell">
-      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,6 100,0 100,100 0,100"/></svg>
-      <h3 class="h">WhatsApp</h3>
-      <p>Meta only delivers to a webhook, so ox listens on a separate port for a tunnel to reach. Your dashboard stays on localhost, and every delivery must be signed with your app secret.</p>
-      <div class="route">
-        <div><span class="verb get">GET</span><span class="path">/whatsapp<em>hub.challenge</em></span></div>
-        <div><span class="verb post">POST</span><span class="path">/whatsapp<em>sha256 signed</em></span></div>
-      </div>
-    </div>
-    <div class="cell right">
-      <svg class="edge" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,0 100,0 100,100 0,100"/></svg>
-      <h3 class="h">Telegram &amp; Discord</h3>
-      <p>Telegram by long polling and Discord over its gateway, both with nothing to expose. Reply to any message ox sent and it carries on that task.</p>
-      <div class="dm" style="margin-left:auto" aria-label="A sample Telegram reply">
-        <div class="line"><span class="av"></span><div><b>you</b><small>replying to dply#141</small><div>also add a test for 1 and 2</div></div></div>
-        <div class="line"><span class="av" style="background:#f6e6d4"><svg aria-hidden="true"><use href="#ox"/></svg></span><div><b>ox</b><div>Pushed a commit to <a href="#how">dply#141</a>. Same pull request.</div></div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="sect wrap" id="memory" aria-labelledby="mem-h">
-  <div class="head">
-    <div class="badge" style="--b:#e2f1e5"><svg style="--hide:#3c7a4c" aria-hidden="true"><use href="#ox"/></svg></div>
-    <h2 class="h" id="mem-h">It keeps score</h2>
-    <p class="lede">Every note ox writes is graded by what happens to the pull requests that used it. Notes that keep helping rise to the top; notes that keep failing are retired.</p>
-  </div>
-  <div class="ledger">
-    <div class="rules">
-      <div class="rule"><div><h3 class="h">Merged as is</h3><span class="tally" style="color:var(--green)">+1</span></div><p>Every note the task started with gets credit. This is the only verdict that counts as being right.</p></div>
-      <div class="rule"><div><h3 class="h">Merged after edits</h3><span class="tally" style="color:var(--amber)">±0</span></div><p>Useful enough to merge, wrong enough to fix: no credit either way. Your commits are saved as a correction and shown to the next task in that repository.</p></div>
-      <div class="rule"><div><h3 class="h">Closed</h3><span class="tally" style="color:var(--red)">−1</span></div><p>Every note it used is blamed. Three strikes and a note is retired, with the reason kept.</p></div>
-      <div class="rule"><div><h3 class="h">Proved three times</h3><span class="tally">CLAUDE.md</span></div><p>Three clean merges and no rejections, and ox offers to move the note into your repository's CLAUDE.md as a pull request, so the knowledge lives with the code.</p></div>
-    </div>
-    <aside class="card" aria-label="Two sample notes">
-      <h4>dply · command</h4>
-      <div class="subject">tests</div>
-      <div>Run the suite with <code>pnpm test</code>; <code>npm test</code> is wrong in this pnpm workspace.</div>
-      <div class="meter" role="img" aria-label="6 helped, 0 hurt"><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i></i><i></i></div>
-      <div class="foot"><span>helped 6 · hurt 0</span><span>ready to graduate</span></div>
-      <hr>
-      <h4>dply · command · retired</h4>
-      <div class="subject" style="text-decoration:line-through;color:var(--mute)">build</div>
-      <div class="mute">Build with <code>npm run build</code>.</div>
-      <div class="meter" role="img" aria-label="0 helped, 3 hurt"><i class="down"></i><i class="down"></i><i class="down"></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div class="foot"><span>helped 0 · hurt 3</span><span>followed by 3 closed PRs</span></div>
-    </aside>
-  </div>
-</section>
-
-<section class="sect wrap" id="curve" aria-labelledby="curve-h">
-  <div class="head">
-    <h2 class="h" id="curve-h">The learning curve</h2>
-    <p class="lede">The dashboard draws this from your own history: of the pull requests you graded each week, how many you merged, and how many you merged without touching.</p>
-  </div>
-  <figure class="chart">
-    <svg viewBox="0 0 1000 420" role="img" aria-label="Demo data: the merged share rises from 25 percent to 100 percent over six weeks; merged untouched rises from 0 to 80 percent.">
-      <g stroke="#d9d3c8" stroke-dasharray="3 5">
-        <line x1="70" y1="40" x2="970" y2="40"/><line x1="70" y1="125" x2="970" y2="125"/><line x1="70" y1="210" x2="970" y2="210"/><line x1="70" y1="295" x2="970" y2="295"/><line x1="70" y1="380" x2="970" y2="380" stroke-dasharray="0"/>
-      </g>
-      <g text-anchor="end"><text x="58" y="44">100%</text><text x="58" y="129">75%</text><text x="58" y="214">50%</text><text x="58" y="299">25%</text><text x="58" y="384">0</text></g>
-      <g text-anchor="middle"><text x="100" y="410">week 1</text><text x="268" y="410">week 2</text><text x="436" y="410">week 3</text><text x="604" y="410">week 4</text><text x="772" y="410">week 5</text><text x="940" y="410">week 6</text></g>
-      <polyline fill="none" stroke="#141210" stroke-width="3" points="100,295 268,210 436,125 604,108 772,40 940,40"/>
-      <polyline fill="none" stroke="#a8502a" stroke-width="3" points="100,380 268,295 436,295 604,244 772,125 940,108"/>
-      <g fill="#141210"><circle cx="100" cy="295" r="6"/><circle cx="268" cy="210" r="6"/><circle cx="436" cy="125" r="6"/><circle cx="604" cy="108" r="6"/><circle cx="772" cy="40" r="6"/><circle cx="940" cy="40" r="6"/></g>
-      <g fill="#a8502a"><rect x="94" y="374" width="12" height="12"/><rect x="262" y="289" width="12" height="12"/><rect x="430" y="289" width="12" height="12"/><rect x="598" y="238" width="12" height="12"/><rect x="766" y="119" width="12" height="12"/><rect x="934" y="102" width="12" height="12"/></g>
-      <rect x="292" y="160" width="86" height="26" rx="3" fill="#141210"/><text class="lab" x="335" y="178" text-anchor="middle">Merged</text>
-      <rect x="626" y="262" width="150" height="26" rx="3" fill="#a8502a"/><text class="lab" x="701" y="280" text-anchor="middle">Merged untouched</text>
-    </svg>
-    <figcaption class="caption" style="margin-top:14px"><span>Demo data: the invented six weeks that ship with <code>ox demo</code>. Your own curve starts empty.</span></figcaption>
+  <figure class="ox" style="margin:0">
+    <canvas id="ox" role="img" aria-label="The ox, drawn in characters. Point at it to see it in pixels."></canvas>
+    <figcaption>point at it</figcaption>
   </figure>
 </section>
 
-<section class="sect wrap" id="keys" aria-labelledby="keys-h">
-  <div class="keys">
-    <div>
-      <h2 class="h big-h" id="keys-h">Your keys, your laptop</h2>
-      <ul class="list">
-        <li><span><svg aria-hidden="true"><use href="#i-key"/></svg></span><div><b>Your Anthropic API key</b><p>ox calls Claude Opus 5.5 on your own API account. A Claude Pro subscription doesn't include API credits, so this is a separate key.</p></div></li>
-        <li><span><svg aria-hidden="true"><use href="#i-coin"/></svg></span><div><b>A daily budget</b><p>Every task's cost is recorded. Past <code>OX_DAILY_BUDGET</code> (five dollars unless you set it), ox refuses new work until tomorrow.</p></div></li>
-        <li><span><svg aria-hidden="true"><use href="#i-home"/></svg></span><div><b>One small database</b><p>Tasks, grades and notes live in a single SQLite file on your disk. The dashboard listens on 127.0.0.1 only.</p></div></li>
-      </ul>
-    </div>
-    <div class="term" aria-label="An example .env file">
-      <div class="top"><i></i><i></i><i></i><span>.env</span></div>
-<pre><span class="c"># the model, on your account</span>
-<span class="k">ANTHROPIC_API_KEY</span>=sk-ant-…
-<span class="c"># fine-grained: contents and pull requests, these repos only</span>
-<span class="k">GITHUB_TOKEN</span>=github_pat_…
-<span class="k">OX_REPOS</span>=you/dply, you/site
-<span class="k">OX_DAILY_BUDGET</span>=2
+<canvas class="rule" data-dither="rise" aria-hidden="true"></canvas>
 
-<span class="c"># any chat app you like, or several</span>
-<span class="k">TELEGRAM_BOT_TOKEN</span>=…
-<span class="k">TELEGRAM_OWNER_ID</span>=…
-<span class="k">SLACK_BOT_TOKEN</span>=xoxb-…
-<span class="k">SLACK_APP_TOKEN</span>=xapp-…
-<span class="k">SLACK_OWNER_ID</span>=U…</pre>
-    </div>
-  </div>
-</section>
-
-<section class="sect wrap" aria-labelledby="lim-h">
-  <div class="head"><h2 class="h" id="lim-h">What it won't do</h2><p class="lede">ox is small on purpose. These are its limits, stated the way every pull request states them.</p></div>
-  <div class="limits">
-    <div class="limit"><h3 class="h">Run your tests</h3><p>There is no sandbox. ox edits through the API and can't execute anything, and each pull request says the tests were not run.</p></div>
-    <div class="limit"><h3 class="h">Merge for you</h3><p>It opens pull requests and pushes to its own branches. Merging is yours, which is also how it learns.</p></div>
-    <div class="limit"><h3 class="h">Answer strangers</h3><p>One owner per chat app, checked by user ID. A bot token without an owner is refused at startup.</p></div>
-  </div>
-</section>
-
-<section class="sect wrap" id="setup" aria-labelledby="setup-h">
-  <div class="keys">
-    <div>
-      <h2 class="h big-h" id="setup-h" style="margin-bottom:22px">Look before you set up</h2>
-      <p class="lede">The demo needs no keys. It fills a separate database with invented history and opens the dashboard, so you can watch the memory work before you trust it with a repository.</p>
-    </div>
-    <div class="term" aria-label="Setup commands">
-      <div class="top"><i></i><i></i><i></i><span>terminal</span><button type="button" id="copy">Copy</button></div>
-<pre id="cmds"><span class="p">$</span> git clone https://github.com/ishyverma/ox && cd ox
-<span class="p">$</span> pnpm install && pnpm build
-<span class="p">$</span> node dist/cli.js demo   <span class="c"># sample data, localhost:4319</span>
-
-<span class="c"># then, for real work</span>
-<span class="p">$</span> cp .env.example .env
-<span class="p">$</span> node dist/cli.js serve</pre>
-    </div>
-  </div>
-</section>
-
-<section class="close wrap" aria-labelledby="close-h">
-  <div class="inner">
-    <svg class="big" viewBox="0 0 120 120" aria-hidden="true"><use href="#ox"/></svg>
-    <div>
-      <h2 class="h" id="close-h">Put the ox to work.</h2>
-      <div class="actions">
-        <a class="btn dark" href="https://github.com/ishyverma/ox"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
-        <a class="btn" href="https://github.com/ishyverma/ox/blob/main/ARCHITECTURE.md">Read how it works</a>
+<section class="part" id="how" aria-labelledby="how-h">
+  <div class="wrap">
+    <header class="in-view">
+      <h2 id="how-h">One message, five steps</h2>
+      <p>No container and no clone. ox reads and writes through GitHub's API, so all that runs on your laptop is the conversation.</p>
+    </header>
+    <div class="flow">
+      <ol class="steps" id="steps">
+        <li><button type="button" class="cursor-target" data-glyph="message" data-status="Got it: “the cron error says 1 parts”" aria-current="true"><b>You send it a message</b><span>From your phone, in the chat app you already use. Name the repository first if you have more than one.</span></button></li>
+        <li><button type="button" class="cursor-target" data-glyph="memory" data-status="Recalling 4 notes about dply"><b>It remembers what it learned</b><span>Before it starts, ox picks the notes that apply: how to run the tests, where things live, rules you gave it, mistakes it made before.</span></button></li>
+        <li><button type="button" class="cursor-target" data-glyph="read" data-status="Reading src/cron.ts"><b>It reads the code</b><span>Lists the files, searches, reads what it needs. If the task is unclear, it asks you instead of guessing.</span></button></li>
+        <li><button type="button" class="cursor-target" data-glyph="change" data-status="Opening dply#141"><b>It opens a pull request</b><span>One commit with the change, and a note that it couldn't run your tests. Reply to it and ox adds to the same pull request.</span></button></li>
+        <li><button type="button" class="cursor-target" data-glyph="learn" data-status="Merged. 4 notes get credit"><b>You merge it, and it learns</b><span>Merge, fix or close. ox checks every fifteen minutes, and what you did decides which of its notes it keeps.</span></button></li>
+      </ol>
+      <div class="board">
+        <canvas id="cubes" aria-hidden="true"></canvas>
+        <div class="status busy" id="status" aria-live="polite"><span class="dot"></span><span class="shimmer">ox is working</span><span class="what" id="status-what"></span></div>
       </div>
     </div>
   </div>
 </section>
+
+<canvas class="rule" data-dither="fall" aria-hidden="true"></canvas>
+
+<section class="part" id="memory" aria-labelledby="mem-h">
+  <div class="wrap memory">
+    <div>
+      <header class="in-view" style="margin-bottom:28px">
+        <h2 id="mem-h">It learns from what you merge</h2>
+        <p>Every note ox writes is graded by what happens to the pull requests that used it.</p>
+      </header>
+      <ul class="ledger">
+        <li><span class="n">+1</span><div><b>You merge it as is</b><p>Every note the task used gets credit.</p></div></li>
+        <li><span class="n">±0</span><div><b>You fix it, then merge</b><p>No credit either way. Your fix is shown to the next task, so it stops needing it.</p></div></li>
+        <li><span class="n">−1</span><div><b>You close it</b><p>Every note it used is blamed. Three strikes and a note is retired.</p></div></li>
+        <li><span class="n">×3</span><div><b>Right three times</b><p>ox offers to move the note into your repository's CLAUDE.md, where it belongs.</p></div></li>
+      </ul>
+    </div>
+    <div class="notes">
+      <article class="note metal cursor-target" data-cursor-label="proved">
+        <span class="kind">dply · command</span>
+        <h3>Run the tests with pnpm test</h3>
+        <p><code>npm test</code> is wrong in this pnpm workspace.</p>
+        <div class="score"><span class="cells"><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i><i class="up"></i></span>helped 6 times<span class="tag">ready for CLAUDE.md</span></div>
+      </article>
+      <article class="note cursor-target">
+        <span class="kind">dply · convention</span>
+        <h3>Every error message says how to fix it</h3>
+        <p>UserError takes a message and a fix, and the fix is a full sentence.</p>
+        <div class="score"><span class="cells"><i class="up"></i><i class="up"></i><i></i><i></i><i></i><i></i></span>helped 2, hurt 1</div>
+      </article>
+      <article class="note gone cursor-target" data-cursor-label="retired">
+        <canvas data-dither="dissolve" aria-hidden="true"></canvas>
+        <span class="kind">dply · command · retired</span>
+        <h3>Build with npm run build</h3>
+        <p>Followed by three closed pull requests, so ox stopped using it.</p>
+        <div class="score"><span class="cells"><i></i><i></i><i></i><i></i><i></i><i></i></span>hurt 3 times</div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="apps" aria-labelledby="apps-h" style="padding-top:0">
+  <div class="wrap">
+    <header class="in-view">
+      <h2 id="apps-h">Message it from anywhere</h2>
+      <p>Turn on any of them. Each one answers only you, and ignores everyone else without replying.</p>
+    </header>
+    <div class="apps-grid">
+      <div class="app"><svg aria-hidden="true"><use href="#i-telegram"/></svg><h3>Telegram</h3><p>A bot from @BotFather. Reply to any message to carry on.</p><code>/status</code></div>
+      <div class="app"><svg aria-hidden="true"><use href="#i-discord"/></svg><h3>Discord</h3><p>Direct messages to your bot. It reads nothing else.</p><code>/memory</code></div>
+      <div class="app"><svg aria-hidden="true"><use href="#i-slack"/></svg><h3>Slack</h3><p>Your own app, each task in one thread. No public URL needed.</p><code>!status</code></div>
+      <div class="app"><svg aria-hidden="true"><use href="#i-whatsapp"/></svg><h3>WhatsApp</h3><p>Meta's Cloud API through a tunnel. Unsigned messages are refused.</p><code>/repos</code></div>
+    </div>
+  </div>
+</section>
+
+<section class="part" id="run" aria-labelledby="run-h" style="padding-top:0">
+  <div class="wrap run">
+    <div>
+      <header class="in-view" style="margin-bottom:0">
+        <h2 id="run-h">Look before you set up</h2>
+        <p>The demo needs no keys. It fills a separate database with invented history and opens the dashboard on your laptop.</p>
+      </header>
+      <ul class="facts">
+        <li><b>Your keys.</b> An Anthropic API key and a GitHub token for the repositories you list. A Claude Pro plan doesn't include API credits.</li>
+        <li><b>A daily budget.</b> ox stops taking new work once it has spent it. Five dollars unless you change it.</li>
+        <li><b>It can't run your tests.</b> There is no sandbox, and every pull request says so.</li>
+        <li><b>It never merges.</b> That part stays yours.</li>
+      </ul>
+    </div>
+    <div class="term">
+      <div class="bar"><span>terminal</span><button type="button" class="btn cursor-target" id="copy" data-cursor-label="copy">Copy</button></div>
+<pre id="cmds">git clone https://github.com/ishyverma/ox && cd ox
+pnpm install && pnpm build
+node dist/cli.js demo     <span class="c"># open localhost:4319</span>
+
+<span class="c"># then, for real work</span>
+cp .env.example .env      <span class="c"># add your keys</span>
+node dist/cli.js serve</pre>
+    </div>
+  </div>
+</section>
+
+<section class="wrap end" aria-labelledby="end-h">
+  <div class="row">
+    <h2 id="end-h">A small agent that does the work, and remembers how.</h2>
+    <a class="btn solid cursor-target" href="https://github.com/ishyverma/ox" data-cursor-label="star it"><svg aria-hidden="true"><use href="#i-github"/></svg>Get it on GitHub</a>
+  </div>
+  <svg class="mark" id="mark" viewBox="0 0 1000 380" role="img" aria-label="ox">
+    <defs>
+      <radialGradient id="soft"><stop offset="55%" stop-color="#000"/><stop offset="100%" stop-color="#fff"/></radialGradient>
+      <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="380">
+        <rect width="1000" height="380" fill="#fff"/>
+        <circle class="hole" cx="-400" cy="200" r="170" fill="url(#soft)"/>
+      </mask>
+    </defs>
+    <text x="500" y="320" text-anchor="middle" fill="none" stroke="#ecebe8" stroke-width="2" stroke-dasharray="7 5">ox</text>
+    <text x="500" y="320" text-anchor="middle" fill="#ecebe8" mask="url(#cut)">ox</text>
+  </svg>
+  <footer><span>Open source, Apache-2.0.</span><span>Figtree under the <a href="OFL.txt">SIL Open Font License</a>.</span></footer>
+</section>
 </main>
 
-<footer><div class="wrap"><span>ox is open source under Apache-2.0.</span><span>Fonts: Anybody and Figtree, <a href="OFL.txt">SIL Open Font License</a>.</span></div></footer>
-
+<script src="fx.js"></script>
 <script>
 (function () {
-  var steps = Array.prototype.slice.call(document.querySelectorAll("#thread .reveal"));
-  var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var timers = [];
-  function play() {
-    timers.forEach(clearTimeout); timers = [];
-    steps.forEach(function (el) { el.classList.remove("in"); });
-    steps.forEach(function (el, i) {
-      if (still) { el.classList.add("in"); return; }
-      timers.push(setTimeout(function () { el.classList.add("in"); }, 250 + i * 750));
-    });
+  var fx = window.oxfx;
+  fx.asciiOx(document.getElementById("ox"));
+  fx.metalCards(Array.prototype.slice.call(document.querySelectorAll(".note.metal")));
+  fx.wordmark(document.getElementById("mark"));
+  fx.bracketCursor();
+
+  // Dithered bands and the retired note's dissolve: Bayer-ordered pixels.
+  function dither(canvas) {
+    var kind = canvas.getAttribute("data-dither");
+    var dpr = 1, w = canvas.clientWidth, h = canvas.clientHeight, px = 3;
+    canvas.width = Math.ceil(w / px); canvas.height = Math.ceil(h / px);
+    canvas.style.imageRendering = "pixelated";
+    var c = canvas.getContext("2d"), cols = canvas.width, rows = canvas.height;
+    c.clearRect(0, 0, cols, rows);
+    c.fillStyle = kind === "dissolve" ? "#0a0a0b" : "#2a2a2e";
+    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+      var t = kind === "rise" ? 1 - y / rows : kind === "fall" ? y / rows : (x / cols) * 0.9 + 0.05;
+      if (kind !== "dissolve") t *= 0.55 + 0.45 * Math.sin(x / cols * Math.PI);
+      if (t > fx.bayer(x, y)) c.fillRect(x, y, 1, 1);
+    }
   }
-  if ("IntersectionObserver" in window) {
-    var watch = new IntersectionObserver(function (entries) {
-      if (entries[0].isIntersecting) { play(); watch.disconnect(); }
-    }, { threshold: 0.35 });
-    watch.observe(document.getElementById("app"));
-  } else { play(); }
-  document.getElementById("replay").addEventListener("click", play);
+  var bands = Array.prototype.slice.call(document.querySelectorAll("[data-dither]"));
+  var drawBands = function () { bands.forEach(dither); };
+  drawBands();
+  var t; window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(drawBands, 150); });
+
+  // The steps drive the cube board, and play on their own until you pick one.
+  var buttons = Array.prototype.slice.call(document.querySelectorAll("#steps button"));
+  var board = fx.cubeSteps(document.getElementById("cubes"));
+  var status = document.getElementById("status"), what = document.getElementById("status-what");
+  var current = 0, auto = !fx.still, timer;
+  function pick(i, fromUser) {
+    current = i;
+    buttons.forEach(function (b, j) { b.setAttribute("aria-current", String(j === i)); });
+    board.show(buttons[i].getAttribute("data-glyph"));
+    what.textContent = buttons[i].getAttribute("data-status");
+    var done = i === buttons.length - 1;
+    status.classList.toggle("busy", !done);
+    status.querySelector(".shimmer").textContent = done ? "ox is done" : "ox is working";
+    if (fromUser) { auto = false; clearTimeout(timer); }
+  }
+  buttons.forEach(function (b, i) { b.addEventListener("click", function () { pick(i, true); }); });
+  var playing = false;
+  function play() { if (!auto) return; timer = setTimeout(function () { pick((current + 1) % buttons.length); play(); }, 2800); }
+  new IntersectionObserver(function (e) {
+    if (e[0].isIntersecting && !playing) { playing = true; pick(current); play(); }
+  }, { threshold: 0.3 }).observe(document.getElementById("cubes"));
+
+  // Sections settle in once.
+  var reveal = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("seen"); reveal.unobserve(e.target); } });
+  }, { rootMargin: "0px 0px -60px 0px" });
+  Array.prototype.forEach.call(document.querySelectorAll(".in-view"), function (el) { reveal.observe(el); });
 
   var copy = document.getElementById("copy");
   copy.addEventListener("click", function () {
-    var text = document.getElementById("cmds").innerText.split("\n")
-      .filter(function (l) { return l.indexOf("$ ") === 0; })
-      .map(function (l) { return l.slice(2).split("  #")[0].trim(); }).join("\n");
-    navigator.clipboard.writeText(text).then(function () {
-      copy.textContent = "Copied";
-      setTimeout(function () { copy.textContent = "Copy"; }, 1600);
-    });
+    var text = document.getElementById("cmds").innerText.split("\n").map(function (l) { return l.split("#")[0].trim(); }).filter(Boolean).join("\n");
+    navigator.clipboard.writeText(text).then(function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy"; }, 1500); });
   });
 })();
 </script>
