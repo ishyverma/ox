@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 /** Everything ox needs to run, read from the environment once at startup. */
 
 export interface Config {
@@ -38,6 +40,16 @@ export interface Config {
   };
   /** A GitHub token that can read the repos and push branches to them. */
   githubToken: string;
+  /**
+   * Who does the work: "api" calls the Messages API with ox's own tools and an
+   * API key; "claude-code" hands each task to the `claude` CLI on this machine,
+   * signed in however it is (a Claude subscription included).
+   */
+  engine: "api" | "claude-code";
+  /** Where the claude-code engine keeps its clones. */
+  workDir: string;
+  /** A model for Claude Code to use, when not its own default. */
+  claudeModel?: string;
   /** Repositories ox may work in, by short name. */
   repos: Record<string, string>;
   /** The repo used when a task doesn't name one. */
@@ -208,6 +220,14 @@ function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
   return value;
 }
 
+/** OX_ENGINE, or "api" when an API key is set and "claude-code" when it isn't. */
+function readEngine(env: NodeJS.ProcessEnv): Config["engine"] {
+  const raw = env.OX_ENGINE?.trim().toLowerCase();
+  if (!raw) return env.ANTHROPIC_API_KEY?.trim() ? "api" : "claude-code";
+  if (raw === "api" || raw === "claude-code") return raw;
+  throw new ConfigError(`OX_ENGINE "${raw}" isn't an engine.`, 'Use "claude-code" (your Claude subscription, through the claude CLI) or "api" (an API key).');
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const telegram = readTelegram(env);
   const discord = readDiscord(env);
@@ -249,6 +269,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
     concurrency,
+    engine: readEngine(env),
+    workDir: env.OX_WORKDIR?.trim() || join(homedir(), ".ox", "work"),
+    ...(env.OX_CLAUDE_MODEL?.trim() ? { claudeModel: env.OX_CLAUDE_MODEL.trim() } : {}),
     dbPath: env.OX_DB?.trim() || "ox.db",
     port: whole(env, "OX_PORT", 4319, 1024, 65535),
     sweepMinutes: whole(env, "OX_SWEEP_MINUTES", 15, 1, 1440),

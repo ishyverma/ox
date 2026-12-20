@@ -5,7 +5,8 @@
  * drive a task without a chat app in the way.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { runAgent, type Progress } from "./agent.js";
+import { runAgent, type Progress, type RunInput } from "./agent.js";
+import { runClaudeCode } from "./claude-code.js";
 import type { Config } from "./config.js";
 import type { GitHub } from "./github.js";
 import type { Episode, Episodes } from "./memory/episodes.js";
@@ -72,14 +73,16 @@ export async function runTask(
     const followUp = branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : undefined;
     if (followUp) progress.note(`following up #${followUp.number} on ${followUp.branch}`);
     const ref = followUp?.branch ?? (await github.defaultBranch(slug));
-    const { result, inputTokens, outputTokens, costUsd } = await runAgent(
-      client,
-      github,
-      memories,
-      { repo, ref, task, episodeId: episode.id, recalled, corrections, ...(followUp ? { followUp } : {}) },
-      progress,
-      SYSTEM_PROMPT,
-    );
+    const input: RunInput = { repo, slug, ref, task, episodeId: episode.id, recalled, corrections, ...(followUp ? { followUp } : {}) };
+    const { result, inputTokens, outputTokens, costUsd } =
+      config.engine === "claude-code"
+        ? await runClaudeCode(github, memories, input, progress, {
+            slug,
+            token: config.githubToken,
+            workDir: config.workDir,
+            ...(config.claudeModel ? { model: config.claudeModel } : {}),
+          })
+        : await runAgent(client, github, memories, input, progress, SYSTEM_PROMPT);
 
     switch (result.kind) {
       case "shipped":
