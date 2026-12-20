@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GitHubChannel } from "../src/channels/github.js";
 import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
-import { Activity } from "../src/status.js";
-import { describeTool, firstSentence, plain } from "../src/text.js";
+import { describeTool, firstSentence, onIt, plain } from "../src/text.js";
 
 describe("plain", () => {
   it("drops markdown a chat app would show as symbols", () => {
@@ -28,13 +27,12 @@ describe("describeTool", () => {
   });
 });
 
-describe("Activity", () => {
-  it("groups files under one verb and puts what is done in the past tense", () => {
-    const a = new Activity();
-    for (const line of ["Reading cron.ts", "Reading cron.test.ts", "Running the tests", "Changing cron.ts"]) a.add(line);
-    expect(a.lines()).toEqual(["Read cron.ts and cron.test.ts", "Ran the tests", "→ Changing cron.ts"]);
-    expect(a.add("Changing cron.ts")).toBe(false);
-    expect(a.summary()).toBe("read 2 files, ran the tests, changed cron.ts");
+describe("onIt", () => {
+  it("says it has started like a person would, with no timer", () => {
+    const line = onIt("12345", false);
+    expect(line).toMatch(/^(On it|Looking|Got it|Sure)/);
+    expect(line).not.toMatch(/[0-9]s|·/);
+    expect(onIt("12345", false)).toBe(line);
   });
 });
 

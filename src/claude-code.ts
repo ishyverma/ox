@@ -49,6 +49,8 @@ export interface Verdict {
   question?: string;
   draft?: boolean;
   notes?: { kind: string; subject: string; body: string }[];
+  /** Things to do on GitHub that aren't code: close or reopen an issue or pull request. */
+  github?: { op: string; number: number }[];
 }
 
 /** What Claude Code is told, on top of its own system prompt. */
@@ -61,6 +63,7 @@ How to work:
 - Then run the repository's own checks (tests, type checks, lint) and read the results. If something fails because of your change, fix it.
 - Do not commit, push, create branches or open pull requests yourself: ox does that from the files you leave changed.
 - Never delete files; ox can only add and edit. Never write a credential into a file or a note.
+- You can't run gh or call GitHub yourself, but ox can close or reopen an issue or pull request in this repository for you: add "github": [{"op": "close" | "reopen", "number": N}] to your block and say in your summary that it's done. Never merge; that stays the owner's.
 - If the owner's message is ambiguous enough that two sensible people would do different things, change nothing and ask. If they clearly want a pull request, open one ("pr").
 
 How to talk: the owner reads your words in a chat app that shows no markdown. Write plain sentences, like a colleague texting: short, specific, no headings, no bold, no bullet symbols, no code fences, no tables. Name files and commands as plain words.
@@ -303,6 +306,20 @@ export async function runClaudeCode(
   for (const note of verdict?.notes ?? []) {
     await runTool("remember", { kind: note.kind, subject: note.subject, body: note.body }, ctx);
   }
+  // Closing or reopening, on the owner's word. Merging is never one of these.
+  const failed: string[] = [];
+  for (const step of verdict?.github ?? []) {
+    const state = step.op === "close" ? "closed" : step.op === "reopen" ? "open" : undefined;
+    if (!state || !Number.isInteger(step.number) || step.number <= 0) continue;
+    try {
+      await github.setState(options.slug, step.number, state);
+      progress.note(`${step.op}d #${step.number}`);
+      live.step(input.episodeId, `${step.op === "close" ? "Closed" : "Reopened"} #${step.number} on GitHub`);
+    } catch (error) {
+      failed.push(`I couldn't ${step.op} #${step.number}: ${error instanceof Error ? error.message.split(":")[0] : String(error)}.`);
+    }
+  }
+  if (failed.length && verdict) verdict.summary = `${verdict.summary ?? ""} ${failed.join(" ")}`.trim();
 
   if (!verdict) {
     return { ...done, result: { kind: "answered", summary: said.slice(-1500) || "Claude Code finished without saying what it did." } };

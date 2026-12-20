@@ -87,3 +87,13 @@ export function took(ms: number): string {
   if (m < 60) return `${m}m ${s % 60 ? `${s % 60}s` : ""}`.trim();
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+
+/** What a colleague says when they pick something up: short, a little different each time. */
+export function onIt(seed: string, continuing: boolean): string {
+  const fresh = ["On it.", "On it, give me a few minutes.", "Looking into it now.", "Got it, I'll take a look.", "Sure, starting on that now."];
+  const more = ["Got it.", "Okay, on it.", "Sure, doing that now.", "Makes sense, on it."];
+  const pool = continuing ? more : fresh;
+  let h = 0;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return pool[Math.abs(h) % pool.length]!;
+}

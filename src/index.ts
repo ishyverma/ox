@@ -29,8 +29,7 @@ import { parseMessage, titleOf } from "./parse.js";
 import { Queue } from "./queue.js";
 import { continuation, runTask, startOfToday, type Services } from "./run.js";
 import { serve } from "./server.js";
-import { StatusMessage } from "./status.js";
-import { plain } from "./text.js";
+import { onIt, plain } from "./text.js";
 import type { Episode } from "./memory/episodes.js";
 
 const HELP = `Send me a task and I'll open a pull request.
@@ -228,8 +227,9 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
           if (episodeId) services.episodes.link(channel.name, message.chat, id, episodeId);
           else sentIds.push(id);
         };
-        const status = new StatusMessage(channel, message.chat, message.id, link);
-        status.start();
+        // One short, human "on it". The step-by-step stays on the dashboard; the chat gets the answer.
+        // On GitHub the 👀 on the comment already says it, so nothing is posted until the answer.
+        if (channel.name !== "github") link(await channel.send(message.chat, onIt(message.id, earlier !== undefined), message.id));
         const outcome = await runTask(
           services,
           repo,
@@ -244,8 +244,6 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
               // The API engine's running commentary goes to the status, not as messages.
             },
             note: (line) => console.log(`  [${repo}] ${line}`),
-            activity: (line) => status.step(line),
-            thought: (sentence) => status.think(sentence),
           },
           {
             ...(earlier ? { followUp: earlier, conversation: earlier } : {}),
@@ -253,7 +251,6 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
           },
         );
         const finished = outcome.episodeId ? services.episodes.get(outcome.episodeId) : undefined;
-        await status.finish(finished?.status !== "failed");
         link(await channel.send(message.chat, out(finalWords(finished, outcome.reply)), message.id));
       } finally {
         settle();
@@ -277,7 +274,7 @@ function finalWords(episode: Episode | undefined, fallback: string): string {
     case "shipped":
       return `${summary ? `${summary}\n\n` : "Opened a pull request.\n\n"}${episode.prUrl ?? ""}`.trim();
     case "failed":
-      return `That didn't work: ${episode.error ?? "something went wrong"}.`;
+      return `Sorry, I couldn't finish that. ${episode.error ?? "Something went wrong"}.`;
     default:
       return summary || fallback || "Done.";
   }

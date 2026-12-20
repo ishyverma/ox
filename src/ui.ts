@@ -504,6 +504,7 @@ async function loadOverview() {
 
 async function loadTasks() {
   state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
+  seenSig = sigOf(state.episodes);
   drawTasks(true);
   var list = convos();
   var keep = list.some(function (c) { return c.id === state.selected; });
@@ -713,8 +714,31 @@ async function pulse() {
     if (!state.live) pickTurn(c.turns[c.turns.length - 1].episode.id, true);
   }
 }
+// New messages show up on their own: a cheap look at the task list every few seconds,
+// and only what changed is redrawn.
+var seenSig = "";
+function sigOf(list) { return list.map(function (e) { return e.id + ":" + e.status; }).join(","); }
+async function watch() {
+  if (document.hidden) return;
+  var list = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
+  var next = sigOf(list);
+  if (next === seenSig) return;
+  var before = state.episodes, onTop = convos()[0] && convos()[0].id === state.selected;
+  seenSig = next;
+  state.episodes = list;
+  drawTasks();
+  loadOverview();
+  var added = list.filter(function (e) { return !before.some(function (b) { return b.id === e.id; }); });
+  var mine = added.find(function (e) { return e.conversationId === state.selected; });
+  if (mine) { state.live = true; pulse(); return; }
+  var elsewhere = added.find(function (e) { return e.conversationId !== state.selected; });
+  // Someone just messaged ox: if you were on the newest conversation, follow it to the new one.
+  if (elsewhere && (onTop || !state.selected)) { state.turn = null; select(elsewhere.conversationId); return; }
+  if (!state.live && state.selected) select(state.selected, true);
+}
 async function refreshList() {
   state.episodes = await get("/api/episodes" + (state.repo ? "?repo=" + encodeURIComponent(state.repo) : ""));
+  seenSig = sigOf(state.episodes);
   drawTasks();
 }
 function ticks() {
@@ -886,6 +910,7 @@ document.addEventListener("keydown", function (ev) {
 
 setInterval(function () { if (state.live) { ticks(); } }, 1000);
 setInterval(function () { if (state.live && !document.hidden) pulse(); }, 1200);
+setInterval(function () { watch().catch(function () {}); }, 2500);
 (async function start() {
   placePill(true);
   addEventListener("resize", function () { placePill(true); placeSel(true); });

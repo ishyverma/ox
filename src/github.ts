@@ -72,6 +72,11 @@ export class GitHub {
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   }
 
+  /** Closes or reopens an issue or pull request. Never merges: that stays the owner's. */
+  async setState(repo: string, number: number, state: "open" | "closed"): Promise<void> {
+    await this.call(`/repos/${repo}/issues/${number}`, { method: "PATCH", body: JSON.stringify({ state }) });
+  }
+
   async defaultBranch(repo: string): Promise<string> {
     const info = await this.call<{ default_branch: string }>(`/repos/${repo}`);
     return info.default_branch;
