@@ -9,6 +9,8 @@ import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
 import { DEMO_DB, DEMO_REPOS, openDemo } from "./demo.js";
 import { GitHub } from "./github.js";
+import { GitHubApp } from "./github-app.js";
+import { githubAuth, syncRepos } from "./connect.js";
 import { graduate } from "./graduate.js";
 import { openDb } from "./memory/db.js";
 import { Episodes } from "./memory/episodes.js";
@@ -32,11 +34,14 @@ const HELP = `ox — a coding agent that remembers what it learned
 
 Settings come from the environment; see .env.example.`;
 
+const app = new GitHubApp();
+
 function services(config: Config): Services {
   const db = openDb(config.dbPath);
   return {
     client: new Anthropic(),
-    github: new GitHub(config.githubToken),
+    github: new GitHub(githubAuth(app, config)),
+    githubApp: app,
     episodes: new Episodes(db),
     memories: new MemoryStore(db),
     config,
@@ -76,6 +81,8 @@ export async function cli(argv: readonly string[]): Promise<void> {
   }
 
   const config = loadConfig();
+  // The connected GitHub App's repositories count as much as OX_REPOS.
+  await syncRepos(app, config).catch(() => []);
 
   switch (command) {
     case "dashboard": {

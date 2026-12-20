@@ -40,16 +40,23 @@ export interface Change {
 
 export class GitHub {
   constructor(
-    private readonly token: string,
+    /** A token, or something that hands out a fresh one (a GitHub App's hour-long tokens). */
+    private readonly token: string | (() => Promise<string>),
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
+  /** The token to use right now. */
+  async authToken(): Promise<string> {
+    return typeof this.token === "string" ? this.token : await this.token();
+  }
+
   private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const token = await this.authToken();
     const response = await this.fetchImpl(`${API}${path}`, {
       ...init,
       headers: {
         accept: "application/vnd.github+json",
-        authorization: `Bearer ${this.token}`,
+        authorization: `Bearer ${token}`,
         "x-github-api-version": "2022-11-28",
         // A generic client name: nothing about the user goes to GitHub.
         "user-agent": "ox",

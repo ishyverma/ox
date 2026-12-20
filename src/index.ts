@@ -17,6 +17,9 @@ import { WhatsAppChannel } from "./channels/whatsapp.js";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
 import { GitHub } from "./github.js";
+import { GitHubApp } from "./github-app.js";
+import { githubAuth, ownerLogin, syncRepos } from "./connect.js";
+import { spawn } from "node:child_process";
 import { graduate } from "./graduate.js";
 import { openDb } from "./memory/db.js";
 import { Episodes } from "./memory/episodes.js";
@@ -47,19 +50,21 @@ Commands start with / or, in Slack, with !
   /help      this`;
 
 /** Every chat app with credentials set. */
-export function channelsFor(config: Config): Channel[] {
+export function channelsFor(config: Config, github?: { auth: () => Promise<string>; owner: () => Promise<string | undefined> }): Channel[] {
   const channels: Channel[] = [];
   if (config.telegram) channels.push(new TelegramChannel(config.telegram.token, config.telegram.ownerId));
   if (config.discord) channels.push(new DiscordChannel(config.discord.token, config.discord.ownerId));
   if (config.slack) channels.push(new SlackChannel(config.slack.botToken, config.slack.appToken, config.slack.ownerId));
   if (config.whatsapp) channels.push(new WhatsAppChannel(config.whatsapp));
-  if (config.githubComments) channels.push(new GitHubChannel(config.githubToken, config.repos));
+  if (config.githubComments && github) channels.push(new GitHubChannel(github.auth, config.repos, github.owner));
   return channels;
 }
 
 async function main(): Promise<void> {
   const config = loadConfig();
-  const channels = channelsFor(config);
+  const app = new GitHubApp();
+  const auth = githubAuth(app, config);
+  const channels = channelsFor(config, { auth, owner: () => ownerLogin(app, auth) });
   if (channels.length === 0) {
     throw new ConfigError(
       "The daemon needs a chat app to listen on, and none is set up.",
@@ -68,13 +73,19 @@ async function main(): Promise<void> {
   }
 
   const db = openDb(config.dbPath);
-  const github = new GitHub(config.githubToken);
-  const services: Services = {
-    client: new Anthropic(),
-    github,
-    episodes: new Episodes(db),
-    memories: new MemoryStore(db),
-    config,
+  const github = new GitHub(auth);
+  const services: Services = { client: new Anthropic(), github, episodes: new Episodes(db), memories: new MemoryStore(db), config, githubApp: app };
+  // The repositories the GitHub App was installed on, now and whenever they change.
+  const sync = () =>
+    syncRepos(app, config).catch((error: unknown) => {
+      console.error(`github: couldn't list the app's repositories: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    });
+  await sync();
+  setInterval(() => void sync(), 5 * 60_000).unref();
+  services.onGitHubConnected = async () => {
+    const names = await sync();
+    console.log(`github: connected as ${app.app?.slug}[bot], in ${names.join(", ") || "no repositories yet"}`);
   };
   const orphans = services.episodes.reapOrphans();
   if (orphans > 0) console.log(`  marked ${orphans} interrupted task(s) as failed`);
@@ -84,13 +95,20 @@ async function main(): Promise<void> {
   });
 
   for (const channel of channels) console.log(`ox is listening on ${channel.name} as ${await channel.connect()}`);
-  console.log(`  repositories: ${Object.keys(config.repos).join(", ")}`);
+  console.log(`  github:       ${app.ready ? `${app.app?.slug}[bot]` : config.githubToken ? "a personal token" : "not connected"}`);
+  console.log(`  repositories: ${Object.keys(config.repos).join(", ") || "none yet"}`);
   console.log(`  concurrency:  ${config.concurrency}`);
   console.log(`  engine:       ${config.engine === "claude-code" ? "Claude Code (your Claude plan)" : "Messages API (ANTHROPIC_API_KEY)"}`);
   if (config.engine === "api") console.log(`  daily budget: ${usd(config.dailyBudget)}`);
   console.log(`  database:     ${config.dbPath}`);
   const stopServer = serve(services, config.port);
   console.log(`  dashboard:    http://localhost:${config.port}`);
+  if (!app.ready && !config.githubToken) {
+    const link = `http://localhost:${config.port}/connect/github`;
+    console.log(`\nGitHub isn't connected yet. Opening ${link}`);
+    // One click instead of a copied token: open the page for them, on a Mac.
+    if (process.platform === "darwin") spawn("open", [link], { stdio: "ignore", detached: true }).unref();
+  }
 
   const stopping = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -178,6 +196,10 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
   const pending = chains.has(chatKey);
   fresh.delete(chatKey);
 
+  if (Object.keys(config.repos).length === 0) {
+    await reply(`Connect GitHub first, it takes a minute: open http://localhost:${config.port}/connect/github on the laptop running ox, and choose the repositories I can work in.`);
+    return;
+  }
   const repo = parsed.repo ?? continues?.repo ?? config.defaultRepo;
   if (!repo) {
     await reply(`Which repository? Put its name first.\n\n${Object.keys(config.repos).join(", ")}`);

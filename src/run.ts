@@ -9,6 +9,7 @@ import { runAgent, type Progress, type RunInput } from "./agent.js";
 import { runClaudeCode } from "./claude-code.js";
 import type { Config } from "./config.js";
 import type { GitHub } from "./github.js";
+import type { GitHubApp } from "./github-app.js";
 import type { Episode, Episodes } from "./memory/episodes.js";
 import type { MemoryStore } from "./memory/store.js";
 import { usd } from "./cost.js";
@@ -21,6 +22,10 @@ export interface Services {
   episodes: Episodes;
   memories: MemoryStore;
   config: Config;
+  /** ox's own GitHub App, when it has been connected from the dashboard. */
+  githubApp?: GitHubApp;
+  /** Called once the owner finishes Connect GitHub, so the repositories appear without a restart. */
+  onGitHubConnected?: () => Promise<void>;
 }
 
 export interface Outcome {
@@ -101,7 +106,7 @@ export async function runTask(
       config.engine === "claude-code"
         ? await runClaudeCode(github, memories, input, progress, {
             slug,
-            token: config.githubToken,
+            token: await github.authToken(),
             workDir: config.workDir,
             ...(config.claudeModel ? { model: config.claudeModel } : {}),
           })

@@ -7,6 +7,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { connectRoute } from "./connect.js";
 import { live } from "./live.js";
 import { PAGE } from "./ui.js";
 import { startOfToday, type Services } from "./run.js";
@@ -27,6 +28,22 @@ async function route(services: Services, request: IncomingMessage, response: Ser
   if (url.pathname === "/") {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(PAGE);
+    return;
+  }
+
+  // Connect GitHub: the manifest form, and where GitHub sends the browser back.
+  const connect = await connectRoute(url, demo ? undefined : services.githubApp, services.config, services.onGitHubConnected).catch((error: unknown) => ({
+    status: 500,
+    html: `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;background:#0a0a0b;color:#ecebe8;padding:40px">That didn't work: ${String(error instanceof Error ? error.message : error).replace(/[<>&]/g, "")}. <a style="color:#ecebe8" href="/connect/github">Try again</a>.</body>`,
+  }));
+  if (connect) {
+    if ("location" in connect && connect.location) {
+      response.writeHead(connect.status, { location: connect.location });
+      response.end();
+    } else {
+      response.writeHead(connect.status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      response.end(connect.html ?? "");
+    }
     return;
   }
 
@@ -97,9 +114,17 @@ async function route(services: Services, request: IncomingMessage, response: Ser
     // ox actually knows, and it needs no network call to find it.
     const first = Object.values(services.config.repos)[0];
     const owner = first ? (first.replace("https://github.com/", "").split("/")[0] ?? "") : "";
+    const app = services.githubApp;
     send(response, 200, {
       demo,
       owner,
+      github: demo
+        ? { connected: true, via: "demo" }
+        : app?.ready
+          ? { connected: true, via: "app", name: app.app?.slug ?? "" }
+          : services.config.githubToken
+            ? { connected: true, via: "token" }
+            : { connected: false },
       repos: Object.keys(services.config.repos),
       repoStats,
       stats: {

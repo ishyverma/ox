@@ -45,19 +45,23 @@ export class GitHubChannel implements Channel {
   private readonly warned = new Set<string>();
 
   constructor(
-    private readonly token: string,
-    /** Short name → "owner/name". */
+    /** A token, or a source of fresh ones (a connected GitHub App). */
+    private readonly token: string | (() => Promise<string>),
+    /** Short name → "owner/name". Read on every poll, so repositories connected later are watched too. */
     private readonly repos: Record<string, string>,
+    /** Whose comments count. Asked again until it is known: GitHub may be connected after ox starts. */
+    private readonly owner: () => Promise<string | undefined> = async () => undefined,
     private readonly everyMs = 30_000,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
   private async call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const token = typeof this.token === "string" ? this.token : await this.token();
     const response = await this.fetchImpl(path.startsWith("http") ? path : `${API}${path}`, {
       ...init,
       headers: {
         accept: "application/vnd.github+json",
-        authorization: `Bearer ${this.token}`,
+        authorization: `Bearer ${token}`,
         "x-github-api-version": "2022-11-28",
         "user-agent": "ox",
         ...(init.body ? { "content-type": "application/json" } : {}),
@@ -69,8 +73,8 @@ export class GitHubChannel implements Channel {
   }
 
   async connect(): Promise<string> {
-    this.login = (await this.call<{ login: string }>("/user")).login;
-    return `comments from ${this.login} that start with /ox`;
+    this.login = (await this.owner().catch(() => undefined)) ?? "";
+    return this.login ? `comments from ${this.login} that start with /ox` : "comments that start with /ox (once GitHub is connected)";
   }
 
   /** The text after /ox, or undefined when the comment isn't for ox. */
@@ -86,6 +90,12 @@ export class GitHubChannel implements Channel {
     let since = new Date().toISOString();
     while (!signal.aborted) {
       const checkedAt = new Date().toISOString();
+      if (!this.login) this.login = (await this.owner().catch(() => undefined)) ?? "";
+      if (!this.login) {
+        since = checkedAt;
+        await pause(this.everyMs, signal);
+        continue;
+      }
       for (const [label, url] of Object.entries(this.repos)) {
         const slug = url.replace("https://github.com/", "");
         let comments: Comment[] = [];

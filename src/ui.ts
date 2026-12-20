@@ -64,6 +64,9 @@ svg { display: block; }
 .brand b { font: 700 20px/1 var(--sans); letter-spacing: -.03em; }
 .demo { border: 1px dashed #4a4a4f; color: var(--mute); border-radius: 8px; padding: 3px 9px; font: 500 12px/1.3 var(--mono); }
 .figs { display: flex; gap: 26px; margin-left: auto; align-items: center; }
+.gh { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.gh.need { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.gh i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .fig { display: grid; gap: 2px; }
 .fig span { font: 400 11.5px/1 var(--mono); color: var(--faint); }
 .fig b { font: 650 17px/1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -319,6 +322,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
 <header class="bar">
   <a class="brand" href="/" aria-label="ox, dashboard"><svg aria-hidden="true"><use href="#logo"/></svg><b>ox</b></a>
   <span class="demo" id="demo" hidden>Demo data: invented, to show the memory working</span>
+  <a class="ghost gh" id="gh" href="/connect/github" hidden></a>
   <div class="figs">
     <div class="fig"><span>merged</span><b id="f-rate">–</b></div>
     <div class="fig"><span>tasks</span><b id="f-tasks">–</b></div>
@@ -480,6 +484,10 @@ async function loadOverview() {
   var o = await get("/api/overview");
   state.overview = o;
   $("demo").hidden = !o.demo;
+  var gh = $("gh"), g = o.github || {};
+  gh.hidden = !!o.demo;
+  gh.classList.toggle("need", !g.connected);
+  gh.innerHTML = g.connected ? "<i></i>" + (g.via === "app" ? esc(g.name) + "[bot]" : "GitHub token") : "Connect GitHub";
   if (o.stats.successRate == null) $("f-rate").textContent = "–"; else tween($("f-rate"), Math.round(o.stats.successRate * 100), function (v) { return Math.round(v) + "%"; });
   tween($("f-tasks"), o.stats.total, function (v) { return String(Math.round(v)); });
   tween($("f-notes"), o.memory.live, function (v) { return String(Math.round(v)); });

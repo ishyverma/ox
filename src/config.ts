@@ -38,7 +38,7 @@ export interface Config {
     owner: string;
     port: number;
   };
-  /** A GitHub token that can read the repos and push branches to them. */
+  /** A GitHub token that can read the repos and push branches to them. Empty when a GitHub App is used instead. */
   githubToken: string;
   /**
    * Who does the work: "api" calls the Messages API with ox's own tools and an
@@ -216,12 +216,6 @@ function whole(env: NodeJS.ProcessEnv, name: string, fallback: number, min: numb
   return value;
 }
 
-function required(env: NodeJS.ProcessEnv, name: string, fix: string): string {
-  const value = env[name]?.trim();
-  if (!value) throw new ConfigError(`${name} isn't set.`, fix);
-  return value;
-}
-
 /** OX_ENGINE, or "api" when an API key is set and "claude-code" when it isn't. */
 function readEngine(env: NodeJS.ProcessEnv): Config["engine"] {
   const raw = env.OX_ENGINE?.trim().toLowerCase();
@@ -235,15 +229,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const discord = readDiscord(env);
   const slack = readSlack(env);
   const whatsapp = readWhatsApp(env);
-  const githubToken = required(
-    env,
-    "GITHUB_TOKEN",
-    "Create a fine-grained token with Contents: Read and write on the repositories ox may work in.",
-  );
-  const repos = parseRepos(required(env, "OX_REPOS", 'List the repositories ox may work in, such as "ishyverma/dply".'));
-  if (Object.keys(repos).length === 0) {
-    throw new ConfigError("OX_REPOS lists no repositories.", 'Give at least one, such as "ishyverma/dply".');
-  }
+  // Both optional: "Connect GitHub" on the dashboard sets up a GitHub App instead,
+  // and the repositories are then the ones chosen when installing it.
+  const githubToken = env.GITHUB_TOKEN?.trim() ?? "";
+  const repos = parseRepos(env.OX_REPOS?.trim() ?? "");
 
   const defaultRaw = env.OX_DEFAULT_REPO?.trim().toLowerCase();
   if (defaultRaw !== undefined && !repos[defaultRaw]) {

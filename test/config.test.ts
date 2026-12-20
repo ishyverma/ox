@@ -34,7 +34,13 @@ test("one repository is its own default", () => {
 test("refuses settings it cannot act on", () => {
   expect(() => loadConfig({ ...base, TELEGRAM_OWNER_ID: "me" })).toThrow("isn't a Telegram user ID");
   expect(() => loadConfig({ ...base, OX_DEFAULT_REPO: "nope" })).toThrow("isn't one of the repositories");
-  expect(() => loadConfig({ ...base, OX_REPOS: "" })).toThrow("OX_REPOS isn't set");
+});
+
+test("needs no token or repositories up front: Connect GitHub can supply both", () => {
+  const config = loadConfig({});
+  expect(config.githubToken).toBe("");
+  expect(config.repos).toEqual({});
+  expect(config.defaultRepo).toBeUndefined();
 });
 
 test("numbers fall back to their defaults, and refuse nonsense", () => {
