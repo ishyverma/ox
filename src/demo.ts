@@ -114,6 +114,11 @@ export function seed(db: Db, today = new Date()): void {
   });
   memories.noteRecall(live.id, [notes[0]!, notes[3]!, notes[4]!].map((note) => ({ id: note })));
   episodes.link("telegram", "demo", "live", live.id);
+
+  // One task still under way, so the dashboard shows what "working" looks like.
+  const working = episodes.start("dply", "add a test for the singular case of the cron error");
+  memories.noteRecall(working.id, [notes[0]!, notes[1]!].map((note) => ({ id: note })));
+  episodes.link("slack", "demo", "working", working.id);
 }
 
 /** A fresh demo database. Only ever removes the demo file, never the real one. */
