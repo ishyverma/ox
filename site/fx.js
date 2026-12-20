@@ -3,10 +3,10 @@
  * small reworking of an idea rather than a component dropped in:
  *
  *   asciiOx      the ox as characters; near the cursor it dithers into 1-bit pixels
- *   cubeSteps    a grid of cubes that flip to draw each step of a task
  *   metalCards   cards with a silver finish that tilts and catches the light
  *   wordmark     a big "ox" whose letters turn into a dashed outline under the cursor
- *   bracketCursor  corner brackets that lock onto anything you can press
+ *   stickers     die-cut stickers you can pick up and move
+ *   bento        small line drawings that answer the pointer
  *
  * Every loop sleeps when nothing is moving, and reduced motion gets the
  * finished picture with no movement.
@@ -14,11 +14,9 @@
 (function () {
   "use strict";
   var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   var BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
   var bayer = function (x, y) { return (BAYER[(y & 7) * 8 + (x & 7)] + 0.5) / 64; };
-  var easeInOut = function (t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-
+  
   function sizeCanvas(canvas) {
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = canvas.clientWidth, h = canvas.clientHeight;
@@ -141,68 +139,6 @@
     new ResizeObserver(function () { clearTimeout(resizing); resizing = setTimeout(function () { if (img.complete) sample(); }, 120); }).observe(canvas);
   }
 
-  /* ---------- cubeSteps ---------- */
-  var GLYPHS = {
-    message: ["............", ".##########.", "#..........#", "#.########.#", "#..........#", "#.######...#", "#..........#", ".###.######.", "...#.#......", "...##.......", "............", "............"],
-    memory: ["............", ".####..####.", "#....##....#", "#.##.##.##.#", "#....##....#", "#.##.##.##.#", "#....##....#", "#.##.##.##.#", "#....##....#", ".####..####.", "............", "............"],
-    read: ["............", "...####.....", "..#....#....", ".#......#...", ".#......#...", ".#......#...", "..#....#....", "...#####....", ".......##...", "........##..", ".........##.", "............"],
-    change: ["............", ".#######....", ".#.....##...", ".#......##..", ".#.......#..", ".#...#...#..", ".#..###..#..", ".#...#...#..", ".#.......#..", ".#.......#..", ".#########..", "............"],
-    learn: ["............", "............", "..........#.", ".........##.", "........##..", ".#.....##...", ".##...##....", "..##.##.....", "...###......", "....#.......", "............", "............"],
-  };
-  function cubeSteps(canvas) {
-    var N = 12, cells = [], view, raf = 0, pointer = { x: -999, y: -999, in: false };
-    for (var i = 0; i < N * N; i++) cells.push({ from: 0, to: 0, start: 0, dur: 1 });
-    function show(name, origin) {
-      var g = GLYPHS[name], now = performance.now();
-      var ox = origin ? origin[0] : N / 2, oy = origin ? origin[1] : N / 2;
-      cells.forEach(function (c, i) {
-        var x = i % N, y = (i / N) | 0, on = g[y][x] === "#" ? 1 : 0;
-        var settled = progress(c, now) >= 1 ? c.to : (progress(c, now) < 0.5 ? c.from : c.to);
-        if (settled === on && c.to === on) return;
-        c.from = settled; c.to = on;
-        // A wave from the origin, slightly irregular so it doesn't read as a wipe.
-        c.start = now + Math.hypot(x - ox, y - oy) * 38 + bayer(x, y) * 60;
-        c.dur = still ? 0 : 460;
-      });
-      wake();
-    }
-    function progress(c, now) { return c.dur ? Math.max(0, Math.min(1, (now - c.start) / c.dur)) : 1; }
-    function frame(now) {
-      raf = 0;
-      var ctx = view.ctx, size = Math.min(view.w, view.h), cell = size / N, gap = cell * 0.14;
-      var left = (view.w - size) / 2, top = (view.h - size) / 2, moving = false;
-      ctx.clearRect(0, 0, view.w, view.h);
-      cells.forEach(function (c, i) {
-        var x = i % N, y = (i / N) | 0, p = easeInOut(progress(c, now));
-        if (p < 1) moving = true;
-        var theta = p * Math.PI, face = p < 0.5 ? c.from : c.to, squash = Math.abs(Math.cos(theta));
-        var cx = left + x * cell + cell / 2, cy = top + y * cell + cell / 2, s = cell - gap;
-        // Cubes near the pointer lean towards it a little.
-        if (pointer.in) {
-          var dx = pointer.x - cx, dy = pointer.y - cy, d = Math.hypot(dx, dy), reach = cell * 3;
-          if (d < reach) { var k = (1 - d / reach) * 0.16; s *= 1 - k * 0.6; cx += dx * k * 0.25; cy += dy * k * 0.25; }
-        }
-        var h = Math.max(1, s * squash);
-        if (p > 0 && p < 1) { // the side of the cube, seen mid-turn
-          ctx.fillStyle = "#3a3936";
-          ctx.fillRect(cx - s / 2, cy - h / 2 + (theta < Math.PI / 2 ? h : -s * 0.12), s, s * 0.12 * Math.sin(theta));
-        }
-        ctx.fillStyle = face ? "#ecebe8" : "#161618";
-        ctx.fillRect(cx - s / 2, cy - h / 2, s, h);
-        if (!face) { ctx.strokeStyle = "#242427"; ctx.lineWidth = 1; ctx.strokeRect(cx - s / 2 + 0.5, cy - h / 2 + 0.5, s - 1, h - 1); }
-      });
-      if (moving || pointer.in) raf = requestAnimationFrame(frame);
-    }
-    function wake() { if (!raf && view) raf = requestAnimationFrame(frame); }
-    new ResizeObserver(function () { view = sizeCanvas(canvas); wake(); }).observe(canvas);
-    view = sizeCanvas(canvas);
-    if (!still) {
-      canvas.addEventListener("pointermove", function (e) { var b = canvas.getBoundingClientRect(); pointer.x = e.clientX - b.left; pointer.y = e.clientY - b.top; pointer.in = true; wake(); });
-      canvas.addEventListener("pointerleave", function () { pointer.in = false; wake(); });
-    }
-    return { show: show };
-  }
-
   /* ---------- metalCards ---------- */
   function metalCards(cards) {
     cards.forEach(function (card) {
@@ -252,55 +188,127 @@
     svg.addEventListener("pointerleave", function () { inside = false; });
   }
 
-  /* ---------- bracketCursor ---------- */
-  function bracketCursor() {
-    if (!fine) return;
-    var root = document.createElement("div");
-    root.className = "tc"; root.setAttribute("aria-hidden", "true");
-    root.innerHTML = '<i></i><i></i><i></i><i></i><b></b><span></span>';
-    document.body.appendChild(root);
-    var corners = root.querySelectorAll("i"), dot = root.querySelector("b"), label = root.querySelector("span");
-    var p = { x: -100, y: -100, in: false }, c = { x: -100, y: -100, w: 14, h: 14, a: 0, o: 0 }, target = null, raf = 0, lastLabel = "";
-    function frame() {
-      raf = 0;
-      var goal = { x: p.x, y: p.y, w: 14, h: 14 };
-      if (target && target.isConnected) {
-        var r = target.getBoundingClientRect();
-        goal = { x: r.left + r.width / 2 + (p.x - r.left - r.width / 2) * 0.06, y: r.top + r.height / 2 + (p.y - r.top - r.height / 2) * 0.06, w: r.width / 2 + 6, h: r.height / 2 + 6 };
+  /* ---------- stickers ---------- */
+  // Each sticker is a shape with a darker copy under it for thickness, a white
+  // die-cut border round both, a halftone of dots and one diagonal shine.
+  var SHAPES = {
+    bubble: "M22 18h56a14 14 0 0 1 14 14v26a14 14 0 0 1-14 14H46L28 88V72h-6A14 14 0 0 1 8 58V32a14 14 0 0 1 14-14Z",
+    seal: (function () {
+      var d = "", n = 28;
+      for (var i = 0; i <= n; i++) {
+        var a = (i / n) * Math.PI * 2, r = i % 2 ? 37 : 43;
+        d += (i ? "L" : "M") + (50 + r * Math.cos(a)).toFixed(1) + " " + (50 + r * Math.sin(a)).toFixed(1);
       }
-      var k = target ? 0.26 : 0.4;
-      c.x += (goal.x - c.x) * k; c.y += (goal.y - c.y) * k; c.w += (goal.w - c.w) * 0.24; c.h += (goal.h - c.h) * 0.24;
-      // Roaming, the brackets turn slowly; locked, they settle square.
-      if (target) c.a += (Math.round(c.a / 90) * 90 - c.a) * 0.25; else if (!still) c.a += 1.6;
-      c.o += ((p.in ? 1 : 0) - c.o) * 0.2;
-      var rad = c.a * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
-      [[-1, -1, 0], [1, -1, 90], [1, 1, 180], [-1, 1, 270]].forEach(function (q, i) {
-        var lx = q[0] * c.w, ly = q[1] * c.h;
-        corners[i].style.transform = "translate(" + (c.x + lx * cos - ly * sin).toFixed(1) + "px," + (c.y + lx * sin + ly * cos).toFixed(1) + "px) rotate(" + (q[2] + c.a).toFixed(1) + "deg)";
+      return d + "Z";
+    })(),
+    disc: "M50 8a42 42 0 1 1 0 84a42 42 0 1 1 0-84Z",
+    bolt: "M60 4 18 56h26l-10 40 46-58H54Z",
+    lock: "M30 44V32a20 20 0 0 1 40 0v12h4a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8H26a8 8 0 0 1-8-8V52a8 8 0 0 1 8-8Zm12 0h16V32a8 8 0 0 0-16 0Z",
+  };
+  function sticker(el) {
+    var shape = SHAPES[el.getAttribute("data-shape")] || SHAPES.disc;
+    var color = el.getAttribute("data-color") || "#8b6cf6";
+    var side = el.getAttribute("data-side") || "#5a3fc0";
+    var glyph = el.getAttribute("data-glyph") || "";
+    var id = "s" + Math.random().toString(36).slice(2, 8);
+    el.innerHTML =
+      '<svg viewBox="-8 -8 116 116" aria-hidden="true"><defs>' +
+      '<pattern id="' + id + 'd" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#fff" opacity=".22"/></pattern>' +
+      '<clipPath id="' + id + 'c"><path d="' + shape + '"/></clipPath></defs>' +
+      '<g class="cut"><path d="' + shape + '" transform="translate(0 5)"/><path d="' + shape + '"/></g>' +
+      '<path d="' + shape + '" transform="translate(0 5)" fill="' + side + '"/>' +
+      '<path d="' + shape + '" fill="' + color + '"/>' +
+      '<g clip-path="url(#' + id + 'c)"><rect x="-10" y="-10" width="120" height="120" fill="url(#' + id + 'd)"/>' +
+      '<path class="shine" d="M-20 70 70 -20h14L-6 70Z" fill="#fff" opacity=".28"/>' +
+      '<path class="shine" d="M-4 90 86 0h6L2 90Z" fill="#fff" opacity=".18"/></g>' +
+      glyph + "</svg>";
+    if (still) return;
+    // Pick it up and put it somewhere else. It follows the pointer exactly, and tilts as it lands.
+    var x = 0, y = 0, sx = 0, sy = 0, dragging = false, tilt = parseFloat(el.getAttribute("data-tilt") || "0");
+    el.style.transform = "translate(0,0) rotate(" + tilt + "deg)";
+    el.addEventListener("pointerdown", function (e) {
+      dragging = true; sx = e.clientX - x; sy = e.clientY - y;
+      el.setPointerCapture(e.pointerId); el.classList.add("held");
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!dragging) return;
+      x = e.clientX - sx; y = e.clientY - sy;
+      el.style.transform = "translate(" + x + "px," + y + "px) rotate(" + (tilt + Math.max(-12, Math.min(12, e.movementX * 1.5))) + "deg) scale(1.06)";
+    });
+    var drop = function () {
+      if (!dragging) return;
+      dragging = false; el.classList.remove("held");
+      tilt = tilt + (Math.random() - 0.5) * 10;
+      el.style.transform = "translate(" + x + "px," + y + "px) rotate(" + tilt.toFixed(1) + "deg)";
+    };
+    el.addEventListener("pointerup", drop);
+    el.addEventListener("pointercancel", drop);
+  }
+  function stickers(list) { list.forEach(sticker); }
+
+  /* ---------- bento ---------- */
+  function bento(root) {
+    // The learning curve: hovering reads the week under the pointer.
+    var chart = root.querySelector("[data-bento=chart]");
+    if (chart) {
+      var pts = Array.prototype.slice.call(chart.querySelectorAll(".pt"));
+      var tip = chart.querySelector(".tip");
+      var label = chart.querySelector("[data-read]");
+      var pick = function (i) {
+        pts.forEach(function (p, j) { p.classList.toggle("on", j === i); });
+        var p = pts[i];
+        tip.setAttribute("transform", "translate(" + p.getAttribute("cx") + " " + p.getAttribute("cy") + ")");
+        label.textContent = "week " + (i + 1) + " · " + p.getAttribute("data-v") + "% merged";
+      };
+      chart.addEventListener("pointermove", function (e) {
+        var svg = chart.querySelector("svg"), b = svg.getBoundingClientRect();
+        var u = ((e.clientX - b.left) / b.width) * 400;
+        var best = 0;
+        pts.forEach(function (p, j) { if (Math.abs(p.getAttribute("cx") - u) < Math.abs(pts[best].getAttribute("cx") - u)) best = j; });
+        pick(best);
       });
-      dot.style.transform = "translate(" + p.x + "px," + p.y + "px)";
-      var text = target ? target.getAttribute("data-cursor-label") || "" : "";
-      if (text && text !== lastLabel) { label.textContent = text; lastLabel = text; }
-      label.style.opacity = text ? "1" : "0";
-      label.style.transform = "translate(" + (c.x - c.w).toFixed(1) + "px," + (c.y - c.h - 22).toFixed(1) + "px)";
-      root.style.opacity = c.o.toFixed(2);
-      var moving = Math.abs(goal.x - c.x) + Math.abs(goal.y - c.y) + Math.abs(goal.w - c.w) > 0.2;
-      if (moving || (!target && !still && p.in) || Math.abs((p.in ? 1 : 0) - c.o) > 0.01) raf = requestAnimationFrame(frame);
+      pick(pts.length - 1);
     }
-    function wake() { if (!raf) raf = requestAnimationFrame(frame); }
-    document.documentElement.classList.add("has-tc");
-    window.addEventListener("pointermove", function (e) {
-      if (e.pointerType !== "mouse") return;
-      if (!p.in) { c.x = e.clientX; c.y = e.clientY; }
-      p.x = e.clientX; p.y = e.clientY; p.in = true;
-      target = e.target.closest ? e.target.closest(".cursor-target") : null;
-      wake();
-    }, { passive: true });
-    window.addEventListener("scroll", wake, { passive: true });
-    document.documentElement.addEventListener("pointerleave", function () { p.in = false; target = null; wake(); });
-    window.addEventListener("pointerdown", function () { root.classList.add("press"); });
-    window.addEventListener("pointerup", function () { root.classList.remove("press"); });
+    // Reading: the line under the pointer is the one being read.
+    var code = root.querySelector("[data-bento=code]");
+    if (code) {
+      var rows = Array.prototype.slice.call(code.querySelectorAll(".row"));
+      var read = code.querySelector("[data-read]");
+      rows.forEach(function (row, i) {
+        row.addEventListener("pointerenter", function () {
+          rows.forEach(function (r) { r.classList.toggle("on", r === row); });
+          read.textContent = "src/cron.ts · line " + (38 + i);
+        });
+      });
+    }
+    // The budget: move across the dial to spend; at five dollars ox stops.
+    var dial = root.querySelector("[data-bento=budget]");
+    if (dial) {
+      var arc = dial.querySelector(".spent"), says = dial.querySelector("[data-read]"), knob = dial.querySelector(".knob");
+      var LEN = 2 * Math.PI * 70 * 0.75;
+      var set = function (share) {
+        share = Math.max(0, Math.min(1, share));
+        arc.style.strokeDasharray = (LEN * share).toFixed(1) + " 999";
+        var a = (135 + 270 * share) * Math.PI / 180;
+        knob.setAttribute("cx", (100 + 70 * Math.cos(a)).toFixed(1));
+        knob.setAttribute("cy", (100 + 70 * Math.sin(a)).toFixed(1));
+        var spent = 5 * share;
+        says.textContent = share >= 0.999 ? "$5.00 of $5.00 · ox stops for today" : "$" + spent.toFixed(2) + " of $5.00 today";
+        dial.classList.toggle("full", share >= 0.999);
+      };
+      dial.addEventListener("pointermove", function (e) {
+        var b = dial.getBoundingClientRect();
+        set((e.clientX - b.left - b.width * 0.15) / (b.width * 0.7));
+      });
+      set(0.21);
+    }
+    // The cloud floats off when you come near; ox stays on the laptop.
+    var sky = root.querySelector("[data-bento=cloud]");
+    if (sky) {
+      sky.addEventListener("pointerenter", function () { sky.classList.add("away"); });
+      sky.addEventListener("pointerleave", function () { sky.classList.remove("away"); });
+    }
   }
 
-  window.oxfx = { asciiOx: asciiOx, cubeSteps: cubeSteps, metalCards: metalCards, wordmark: wordmark, bracketCursor: bracketCursor, bayer: bayer, still: still };
+  window.oxfx = { asciiOx: asciiOx, metalCards: metalCards, wordmark: wordmark, stickers: stickers, bento: bento, bayer: bayer, still: still };
 })();
