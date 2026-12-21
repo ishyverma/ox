@@ -787,6 +787,7 @@ function faultyTerminal(container, opts) {
     };
 
     const onPointerMove = event => {
+      if (!visible) return;
       const { x, y, inside } = locate(event);
       const was = pointer.inside;
       pointer.inside = inside;

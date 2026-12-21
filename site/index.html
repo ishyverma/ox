@@ -16,8 +16,8 @@
 <meta property="og:image" content="https://ox-agent.vercel.app/brand/ox-avatar.png">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="rig.css?v=8" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="rig.css?v=8"></noscript>
+<link rel="stylesheet" href="rig.css?v=9" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="rig.css?v=9"></noscript>
 <style>
 @font-face { font-family: "Figtree"; font-style: normal; font-weight: 300 900; font-display: swap; src: url("fonts/figtree.woff2") format("woff2"); }
 :root {
@@ -51,14 +51,10 @@ code, .mono { font-family: var(--mono); font-size: .88em; }
 }
 .btn svg { width: 17px; height: 17px; }
 
-/* Top: a floating island, its rim filling as you read */
+/* Top: a floating island */
 .top { position: fixed; top: 14px; left: 0; right: 0; z-index: 20; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
 .island { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 12px; height: 64px; width: min(640px, 100%); padding: 0 8px 0 8px; border-radius: 999px;
   background: #000; box-shadow: 0 0 0 5px #19191b, 0 0 0 6px #2c2c30, 0 22px 44px -16px rgba(0,0,0,.95); }
-.island-ring { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); pointer-events: none; overflow: visible; }
-.island-ring path { fill: none; stroke-width: 3.5; }
-.ring-track { stroke: transparent; }
-.ring-run { stroke: #ecebe8; stroke-linecap: round; stroke-dasharray: 0 100; filter: drop-shadow(0 0 4px rgba(236,235,232,.45)); }
 /* Concentric: the island's radius (32) minus the 8px around the logo is 24, half the logo, so a circle. */
 .island-logo { width: 48px; height: 48px; flex: none; border-radius: 50%; overflow: hidden; transition: transform 160ms var(--ease-out); }
 .island-logo svg { width: 100%; height: 100%; clip-path: circle(50%); }
@@ -83,12 +79,13 @@ main { padding-top: 84px; }
   transition: transform 260ms var(--ease-out); }
 .appicon > svg { width: 56%; height: 56%; position: relative; z-index: 1; }
 .appicon > svg.full { width: 62%; height: 62%; }
-.appicon::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(105deg, rgba(255,255,255,0) 40%, rgba(255,255,255,.6) 50%, rgba(255,255,255,0) 60%) no-repeat;
-  background-size: 300% 100%; background-position: 150% 0; animation: iconshine 5s var(--ease-out) infinite; animation-delay: calc(var(--i, 0) * 110ms + 600ms); }
+.gloss { position: absolute; inset: 0; z-index: 2; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.gloss::after { content: ""; position: absolute; inset: 0; transform: translateX(-110%); will-change: transform;
+  background: linear-gradient(105deg, rgba(255,255,255,0) 20%, rgba(255,255,255,.6) 50%, rgba(255,255,255,0) 80%);
+  animation: iconshine 5s var(--ease-out) infinite; animation-delay: calc(var(--i, 0) * 110ms + 600ms); }
 .appicon::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 45%); }
-@keyframes iconshine { 0% { background-position: 150% 0; } 22%, 100% { background-position: -50% 0; } }
-@media (prefers-reduced-motion: reduce) { .appicon::after { animation: none; opacity: 0; } }
+@keyframes iconshine { 0% { transform: translateX(-110%); } 22%, 100% { transform: translateX(110%); } }
+@media (prefers-reduced-motion: reduce) { .gloss { display: none; } }
 .appicon.term-icon b { font: 700 calc(var(--s) * .32)/1 var(--mono); color: #ecebe8; }
 .appicon.ox-icon { --s: clamp(64px, 8vw, 92px); background: none; box-shadow: 0 0 0 3px #f4f2ec, 0 16px 28px -8px rgba(0,0,0,.8); margin: 0 6px 8px; }
 .appicon.ox-icon > svg { width: 100%; height: 100%; border-radius: 27%; }
@@ -180,9 +177,13 @@ section.part, .wrap.end { content-visibility: auto; contain-intrinsic-size: auto
 /* A proved note gets a metal finish, with the light following the pointer. */
 .note.metal { border-color: #5a5a5e; color: #111;
   background:
-    radial-gradient(120% 80% at var(--gx, 30%) var(--gy, 20%), rgba(255,255,255,.95), rgba(255,255,255,0) 45%),
     repeating-linear-gradient(115deg, rgba(255,255,255,.06) 0 2px, rgba(0,0,0,.05) 2px 4px),
     linear-gradient(135deg, #8e8e93 0%, #d9d9dc 30%, #9b9ba0 55%, #e4e4e6 78%, #8a8a8f 100%); }
+/* The light is a layer of its own, moved by the compositor: nothing is repainted as it drifts. */
+.glint { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.glint i { position: absolute; left: -120%; top: -80%; width: 240%; height: 160%; will-change: transform; transform: translate(12.5%, 12.5%);
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255,255,255,.95), rgba(255,255,255,0) 45%); }
+.note.metal > :not(.glint) { position: relative; }
 .note.metal .kind, .note.metal p, .note.metal .score { color: #3a3a3d; }
 .note.metal h3 { color: #0d0d0e; }
 .note.metal .cells i { background: rgba(0,0,0,.08); border-color: rgba(0,0,0,.25); }
@@ -242,14 +243,13 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 /* Stickers: die-cut, a little thick, and you can move them. */
 .stickers { position: absolute; inset: 0; pointer-events: none; }
 .sticker { position: absolute; display: block; aspect-ratio: 1; pointer-events: auto; cursor: grab; touch-action: none; user-select: none;
-  filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1), filter 200ms ease; }
+  filter: drop-shadow(0 6px 10px rgba(0,0,0,.45)); transition: transform 260ms cubic-bezier(0.23, 1, 0.32, 1); }
 .sticker svg { width: 100%; height: 100%; overflow: visible; }
 .sticker .cut path { fill: #f4f2ec; stroke: #f4f2ec; stroke-width: 9; stroke-linejoin: round; }
 .sticker.held { cursor: grabbing; transition: none; filter: drop-shadow(0 14px 18px rgba(0,0,0,.5)); z-index: 5; }
 .sticker.small { position: relative; width: 64px; margin: -6px 0 -4px -6px; }
 .sticker .flap { filter: drop-shadow(-2px 3px 2px rgba(0,0,0,.35)); }
 .sticker.big { position: relative; width: 104px; margin-bottom: 10px; }
-@media (hover: hover) and (pointer: fine) { .sticker:not(.held):hover { filter: drop-shadow(0 10px 14px rgba(0,0,0,.5)) brightness(1.06); } }
 
 /* Bento: one frame for every tile, the picture on top and a run-in line under it */
 .bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
@@ -294,9 +294,9 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 /* 2. the slider: the thumb carries the number */
 .slider-pic { gap: 26px; align-content: center; }
 .rail { position: relative; width: calc(100% - 16px); height: 90px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
-.track { position: relative; width: 100%; height: 8px; border-radius: 4px; background: #232327; }
-.fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #ecebe8; }
-.thumb { position: absolute; top: 50%; translate: -50% -50%; width: 112px; height: 70px; transition: scale .16s var(--ease-out); cursor: grab; outline: none; border-radius: 40px; }
+.track { position: relative; width: 100%; height: 8px; border-radius: 4px; background: #232327; overflow: hidden; }
+.fill { position: absolute; inset: 0; border-radius: 4px; background: #ecebe8; will-change: transform; }
+.thumb { position: absolute; left: 0; top: 50%; translate: 0 -50%; will-change: transform; width: 112px; height: 70px; transition: scale .16s var(--ease-out); cursor: grab; outline: none; border-radius: 40px; }
 .thumb .sticker { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; pointer-events: none; filter: drop-shadow(0 10px 14px rgba(0,0,0,.7)); }
 .thumb .flap { filter: drop-shadow(-3px 4px 3px rgba(0,0,0,.35)); }
 .thumb i { position: absolute; z-index: 2; right: -6px; top: -12px; width: 32px; height: 32px; border-radius: 50%; background: #0a0a0b; color: #ecebe8; display: grid; place-items: center;
@@ -452,7 +452,6 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 
 <header class="top">
   <nav class="island" aria-label="ox">
-    <svg class="island-ring" aria-hidden="true"><path class="ring-track"/><path class="ring-run" pathLength="100"/></svg>
     <a class="island-logo" href="#" rel="home" aria-label="ox, home"><svg aria-hidden="true"><use href="#logo"/></svg></a>
     <span class="island-text"><b>ox</b><small id="where">Text a bug, get a pull request</small></span>
     <span class="island-links">
@@ -465,13 +464,13 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 <main>
 <section class="wrap open" aria-labelledby="title">
   <div class="row-icons" aria-hidden="true">
-    <span class="appicon" style="--bg:linear-gradient(180deg,#37aee2,#1e96c8);--tilt:-8deg;--i:0"><svg><use href="#i-telegram-plane"/></svg></span>
-    <span class="appicon" style="--bg:#5865f2;--tilt:5deg;--i:1"><svg><use href="#i-discord"/></svg></span>
-    <span class="appicon" style="--bg:#ffffff;--tilt:-4deg;--i:2"><svg class="full"><use href="#b-slack"/></svg></span>
-    <span class="appicon ox-icon" style="--tilt:3deg;--i:3"><svg><use href="#logo"/></svg><i class="yours">yours<svg viewBox="0 0 60 40"><path d="M4 8c18-6 34 0 42 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M38 24l8 5 2-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span>
-    <span class="appicon" style="--bg:linear-gradient(180deg,#5ff47c,#1fb851);--tilt:-6deg;--i:4"><svg><use href="#i-whatsapp"/></svg></span>
-    <span class="appicon" style="--bg:#24292f;--tilt:7deg;--i:5"><svg><use href="#i-github"/></svg></span>
-    <span class="appicon term-icon" style="--bg:#151517;--tilt:-3deg;--i:6"><b>&gt;_</b></span>
+    <span class="appicon" style="--bg:linear-gradient(180deg,#37aee2,#1e96c8);--tilt:-8deg;--i:0"><i class="gloss"></i><svg><use href="#i-telegram-plane"/></svg></span>
+    <span class="appicon" style="--bg:#5865f2;--tilt:5deg;--i:1"><i class="gloss"></i><svg><use href="#i-discord"/></svg></span>
+    <span class="appicon" style="--bg:#ffffff;--tilt:-4deg;--i:2"><i class="gloss"></i><svg class="full"><use href="#b-slack"/></svg></span>
+    <span class="appicon ox-icon" style="--tilt:3deg;--i:3"><i class="gloss"></i><svg><use href="#logo"/></svg><i class="yours">yours<svg viewBox="0 0 60 40"><path d="M4 8c18-6 34 0 42 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M38 24l8 5 2-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></span>
+    <span class="appicon" style="--bg:linear-gradient(180deg,#5ff47c,#1fb851);--tilt:-6deg;--i:4"><i class="gloss"></i><svg><use href="#i-whatsapp"/></svg></span>
+    <span class="appicon" style="--bg:#24292f;--tilt:7deg;--i:5"><i class="gloss"></i><svg><use href="#i-github"/></svg></span>
+    <span class="appicon term-icon" style="--bg:#151517;--tilt:-3deg;--i:6"><i class="gloss"></i><b>&gt;_</b></span>
   </div>
   <h1 id="title">
     <span class="l1">Text a <button type="button" class="hl" data-swap="bug|typo|flaky test|TODO|crash"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M9 4.5 7.6 3.1l1-1L10.4 4a5 5 0 0 1 3.2 0l1.8-1.9 1 1L15 4.5A5 5 0 0 1 17 8h3v2h-3v2h3v2h-3a5 5 0 0 1-10 0H4v-2h3v-2H4V8h3a5 5 0 0 1 2-3.5ZM11 10v6h2v-6z"/></svg><span>bug</span></button> to ox</span>
@@ -528,6 +527,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     </div>
     <div class="notes">
       <article class="note metal">
+        <span class="glint" aria-hidden="true"><i></i></span>
         <span class="kind">dply · command</span>
         <h3>Run the tests with pnpm test</h3>
         <p><code>npm test</code> is wrong in this pnpm workspace.</p>
@@ -701,7 +701,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 </main>
 
 <script type="importmap">{ "imports": { "torph": "./vendor/torph/index.mjs", "torph/plugins/blur": "./vendor/torph/plugins/blur.mjs" } }</script>
-<script src="fx.js?v=8" defer></script>
+<script src="fx.js?v=9" defer></script>
 <script>
 // Runs once the deferred scripts have; the heavy ones (the terminal's shader,
 // the footer's physics) load only when their section comes near.
@@ -709,17 +709,32 @@ document.addEventListener("DOMContentLoaded", function () {
   function load(src) {
     return new Promise(function (done, fail) {
       // ?v= changes when the files do, so no browser keeps an old copy.
-      var el = document.createElement("script"); el.src = src + "?v=8"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
+      var el = document.createElement("script"); el.src = src + "?v=9"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
     });
   }
+  // Setting a section up mid-scroll is what makes a page stutter. So once you
+  // touch the page (or after a few quiet seconds) each section is prepared in
+  // turn, one small piece per idle moment. Reaching one early jumps the queue.
+  var jobs = [], begun = false;
+  var idle = window.requestIdleCallback ? function (fn) { requestIdleCallback(fn, { timeout: 400 }); } : function (fn) { setTimeout(fn, 60); };
+  function begin() {
+    if (begun) return; begun = true;
+    (function next() { var job = jobs.shift(); if (job) idle(function () { job().then(next, next); }); })();
+  }
+  ["pointermove", "pointerdown", "wheel", "touchstart", "keydown", "scroll"].forEach(function (type) { addEventListener(type, begin, { once: true, passive: true }); });
+  addEventListener("load", function () { setTimeout(begin, 6000); });
+  window.oxLater = function (fn) { jobs.push(function () { return Promise.resolve(fn()); }); };
   function near(el, srcs, then) {
     if (!el) return;
-    var io = new IntersectionObserver(function (entries) {
-      if (!entries[0].isIntersecting) return;
+    var started;
+    var start = function () {
+      if (started) return started;
       io.disconnect();
-      srcs.reduce(function (chain, src) { return chain.then(function () { return load(src); }); }, Promise.resolve()).then(then).catch(function () {});
-    }, { rootMargin: "150px 0px" });
+      return (started = srcs.reduce(function (chain, src) { return chain.then(function () { return load(src); }); }, Promise.resolve()).then(then).catch(function () {}));
+    };
+    var io = new IntersectionObserver(function (entries) { if (entries[0].isIntersecting) start(); }, { rootMargin: "400px 0px" });
     io.observe(el);
+    jobs.push(start);
   }
   window.oxNear = near;
 }, { once: true });
@@ -729,7 +744,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Each section sets itself up as it comes near, so the first paint does none of this work.
   window.oxNear(document.getElementById("memory"), [], function () { fx.metalCards(all(".note.metal")); });
   window.oxNear(document.querySelector(".bento"), [], function () { fx.stickers(all(".bento .sticker")); fx.bento(document.querySelector(".bento")); });
-  window.oxNear(document.getElementById("apps"), [], function () { fx.stickers(all("#apps .sticker")); });
+  all("#apps .sticker").forEach(function (el) { window.oxNear(el, [], function () { fx.stickers([el]); }); });
 
   // Dithered bands and the retired note's dissolve: Bayer-ordered pixels.
   function dither(canvas) {
@@ -768,6 +783,9 @@ document.addEventListener("DOMContentLoaded", function () {
     buttons.forEach(function (b, i) { b.addEventListener("click", function () { window.oxRig.go(i); }); });
   });
 
+  // Sections laid out ahead of the scroll, one at a time.
+  all("section.part, .wrap.end").forEach(function (part) { window.oxLater(function () { part.style.contentVisibility = "visible"; }); });
+
   // Sections settle in once.
   var reveal = new IntersectionObserver(function (entries) {
     entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("seen"); reveal.unobserve(e.target); } });
@@ -790,7 +808,7 @@ document.addEventListener("DOMContentLoaded", function () {
     window.faultyTerminal(document.querySelector("#term .crt"), {
       tint: "#d9d8d3", glyphs: "characters", scale: 1.4, gridMul: [2, 1], digitSize: 1.3, timeScale: 0.35,
       brightness: 0.7, glow: 0.45, persistence: 0.5, mouseStrength: 0.35, mouseGlow: 0.5, scramble: 0.6,
-      scanlineIntensity: 0.25, glitchAmount: 0.4, flickerAmount: 0, curvature: 0.08, vignette: 0.35, clickEffect: "degauss", dpr: 1.5,
+      scanlineIntensity: 0.25, glitchAmount: 0.4, flickerAmount: 0, curvature: 0.08, vignette: 0.35, clickEffect: "degauss", dpr: 1.25,
     });
   });
 
@@ -798,24 +816,6 @@ document.addEventListener("DOMContentLoaded", function () {
   window.oxNear(document.getElementById("blocks"), ["vendor/matter.min.js", "blocks.js"], function () {
     window.oxBlocks(document.getElementById("blocks"));
   });
-
-  // The island: a line runs round its rim as you read down the page.
-  var island = document.querySelector(".island"), track = island.querySelector(".ring-track"), run = island.querySelector(".ring-run");
-  function rim() {
-    var w = island.offsetWidth + 10, h = island.offsetHeight + 10, r = h / 2, i = 2.5;
-    var d = "M" + (w / 2) + " " + i + "H" + (w - r) + "A" + (r - i) + " " + (r - i) + " 0 0 1 " + (w - r) + " " + (h - i) +
-      "H" + r + "A" + (r - i) + " " + (r - i) + " 0 0 1 " + r + " " + i + "Z";
-    island.querySelector(".island-ring").setAttribute("viewBox", "0 0 " + w + " " + h);
-    track.setAttribute("d", d); run.setAttribute("d", d);
-  }
-  function progress() {
-    var max = document.documentElement.scrollHeight - innerHeight;
-    var pct = max > 0 ? Math.min(100, (scrollY / max) * 100) : 0;
-    run.style.strokeDasharray = pct.toFixed(2) + " 100"; run.style.opacity = pct < 0.5 ? "0" : "1";
-  }
-  rim(); progress();
-  new ResizeObserver(rim).observe(island);
-  addEventListener("scroll", progress, { passive: true });
 });
 </script>
 <script type="module">
@@ -823,6 +823,11 @@ document.addEventListener("DOMContentLoaded", function () {
 // loaded the first time a word changes rather than with the page.
 let lib;
 const torph = () => (lib ??= Promise.all([import("torph"), import("torph/plugins/blur")]));
+// Ready before the first word has to change; loading it mid-scroll would drop frames.
+addEventListener("DOMContentLoaded", () => {
+  window.oxLater?.(torph);
+  window.oxLater?.(async () => { say ??= await morpher(where); });
+});
 const morpher = async (element) => {
   const [{ TextMorph }, { blur }] = await torph();
   const morph = new TextMorph({ element, plugins: [blur()] });

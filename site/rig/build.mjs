@@ -69,8 +69,15 @@ const L = (d, style) => k.lineSvg(d, style);
 const D = (points, style) => k.dotsSvg(points, style);
 const byDepth = (points) => [...points].sort((a, b) => k.depthOf([a[0], a[1], 0], P) - k.depthOf([b[0], b[1], 0], P));
 
+// A shadow with a soft edge made of rings. A blur filter would be worked out
+// again on every frame in which anything over it moves.
+const halo = (d, soft) =>
+  [1, 0.72, 0.46, 0.2]
+    .map((w) => `<path d="${d}" style="fill:var(--anatomy-halo);stroke:var(--anatomy-halo);stroke-width:${(2 * soft * w).toFixed(1)};stroke-linejoin:round;opacity:.3;transform:translateY(3px)"/>`)
+    .join("");
+
 function bench() {
-  const out = [`<path class="iso-halo" d="${k.haloOf(PLATE, -PLATE_H - FOOT_H, PLATE_H, P)}"/>`];
+  const out = [halo(k.haloOf(PLATE, -PLATE_H - FOOT_H, PLATE_H, P), 13)];
   for (const [x, y] of byDepth(k.corners(PLATE, 22))) {
     out.push(S(k.cylinder(x, y, 7, -PLATE_H - FOOT_H, 1.6, P, 28), { tone: "lo" }));
     out.push(S(k.cylinder(x, y, 5.4, -PLATE_H - FOOT_H + 1.6, FOOT_H - 1.6, P, 28), { tone: "mid" }));
@@ -264,7 +271,7 @@ const needleAt = (credit) => {
 };
 
 function carriage() {
-  const out = [`<path class="iso-halo" d="${k.haloOf(k.insetPlan(CAR, 3), CAR_Z, 0.1, P)}" style="filter:blur(4px)"/>`];
+  const out = [halo(k.haloOf(k.insetPlan(CAR, 3), CAR_Z, 0.1, P), 6)];
   // Four bushings on the rails, then the deck.
   for (const [x, y] of byDepth([[-11, RAIL_Y[0] + 2.5], [11, RAIL_Y[0] + 2.5], [-11, RAIL_Y[1] + 2.5], [11, RAIL_Y[1] + 2.5]])) {
     out.push(S(k.cylinder(x, y, 3.2, 3, 2.4, P, 20), { tone: "lo" }));
@@ -359,24 +366,43 @@ function setStation(i, fromUser) {
   listeners.forEach(function (fn) { fn(i); });
   run();
 }
+// Writes a value only when it differs from the last one written there.
+const wrote = new Map();
+const put = (el, name, value) => {
+  let was = wrote.get(el);
+  if (!was) wrote.set(el, (was = {}));
+  if (was[name] === value) return;
+  was[name] = value;
+  if (name === "opacity") el.style.opacity = value; else if (name === "text") el.textContent = value; else if (name === "html") el.innerHTML = value; else el.setAttribute(name, value);
+};
+let drew = {};
+const moved = (key) => (drew[key] === s[key] ? false : ((drew[key] = s[key]), true));
 function draw() {
-  parts.carriage.setAttribute("transform", translateAlong(P, [s.x, 0, 0]));
-  parts.slip.setAttribute("transform", translateAlong(P, [0, 0, s.drop * 48]));
-  parts.slip.style.opacity = s.show.toFixed(3);
-  parts.mark.style.opacity = s.mark.toFixed(3);
-  const out = s.drawer * TRAVEL;
-  parts.drawer.setAttribute("transform", translateAlong(P, [0, out, 0]));
-  parts.box.innerHTML = drawerBox(out);
-  parts.cardset.setAttribute("transform", translateAlong(P, [0, out, 0]));
-  parts.cardset.style.opacity = Math.max(0, Math.min(1, (s.drawer - 0.75) * 4)).toFixed(3);
-  cards.forEach(function (c, i) { if (RECALLED.indexOf(i) >= 0) c.setAttribute("transform", translateAlong(P, [0, 0, s.lift * 7])); });
-  parts.head.setAttribute("transform", translateAlong(P, [0, s.scan, 0]));
-  parts.light.setAttribute("transform", translateAlong(P, [0, s.scan, 0]));
-  parts.light.style.opacity = s.light.toFixed(3);
-  parts.stamp.setAttribute("transform", translateAlong(P, [0, 0, -s.stamp * (STAMP_REST - CAR_TOP - 1.4)]));
-  parts.spring.setAttribute("d", springAt(s.stamp * (STAMP_REST - CAR_TOP - 1.4)));
-  parts.needle.setAttribute("d", needleAt(s.credit * STEP));
-  if (readout) readout.textContent = SAYS[station] + (station === 4 ? " · total " + credits : "");
+  if (moved("x")) put(parts.carriage, "transform", translateAlong(P, [s.x, 0, 0]));
+  if (moved("drop")) put(parts.slip, "transform", translateAlong(P, [0, 0, s.drop * 48]));
+  put(parts.slip, "opacity", s.show.toFixed(3));
+  put(parts.mark, "opacity", s.mark.toFixed(3));
+  if (moved("drawer")) {
+    const out = s.drawer * TRAVEL, slide = translateAlong(P, [0, out, 0]);
+    put(parts.drawer, "transform", slide);
+    put(parts.box, "html", drawerBox(out));
+    put(parts.cardset, "transform", slide);
+    put(parts.cardset, "opacity", Math.max(0, Math.min(1, (s.drawer - 0.75) * 4)).toFixed(3));
+  }
+  if (moved("lift")) cards.forEach(function (c, i) { if (RECALLED.indexOf(i) >= 0) put(c, "transform", translateAlong(P, [0, 0, s.lift * 7])); });
+  if (moved("scan")) {
+    const scan = translateAlong(P, [0, s.scan, 0]);
+    put(parts.head, "transform", scan);
+    put(parts.light, "transform", scan);
+  }
+  put(parts.light, "opacity", s.light.toFixed(3));
+  if (moved("stamp")) {
+    const drop = s.stamp * (STAMP_REST - CAR_TOP - 1.4);
+    put(parts.stamp, "transform", translateAlong(P, [0, 0, -drop]));
+    put(parts.spring, "d", springAt(drop));
+  }
+  if (moved("credit")) put(parts.needle, "d", needleAt(s.credit * STEP));
+  if (readout) put(readout, "text", SAYS[station] + (station === 4 ? " · total " + credits : ""));
 }
 const ease = (key, tau, dt) => { s[key] += (want[key] - s[key]) * (1 - Math.exp(-dt / tau)); if (Math.abs(want[key] - s[key]) < 0.002) s[key] = want[key]; };
 function tick(now) {

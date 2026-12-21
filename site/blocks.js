@@ -23,11 +23,11 @@
   function pile(canvas) {
     var c = canvas.getContext("2d");
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var W = 0, H = 0, pitch = 40;
     var engine = M.Engine.create({ gravity: { y: 1.2 } });
     engine.positionIterations = 10; engine.velocityIterations = 8;
-    var world = engine.world, walls = [], raf = 0, seen = false, dropped = false, quiet = 0, held = null, count = 0, letGo = 0;
+    var world = engine.world, walls = [], raf = 0, bricks = [], seen = false, dropped = false, quiet = 0, held = null, count = 0, letGo = 0;
 
     function size() {
       W = canvas.clientWidth; H = canvas.clientHeight;
@@ -52,9 +52,10 @@
         angle: (Math.random() - 0.5) * 1.2,
       });
       b.plugin = { w: w, h: h, studs: kind[0], tone: TONES[(k * 5 + 2) % TONES.length],
-        print: kind[1] === 1 && kind[0] >= 2 && k % 3 !== 1 ? PRINTS[(count++) % PRINTS.length] : "" };
+        print: kind[1] === 1 && kind[0] >= 2 && k % 3 !== 1 ? PRINTS[(count++) % PRINTS.length] : "", px: x, py: y, pa: b.angle };
       M.Body.setAngularVelocity(b, (Math.random() - 0.5) * 0.15);
       M.Composite.add(world, b);
+      bricks.push(b);
       return b;
     }
 
@@ -79,59 +80,78 @@
       c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
     }
 
-    function draw() {
+    // Each brick is painted once, onto its own small canvas; a frame only places the pictures.
+    function paint(p) {
+      var w = p.w, h = p.h, t = p.tone, sw = pitch * 0.6, sh = pitch * 0.2, pad = 4;
+      var pic = document.createElement("canvas"), main = c;
+      pic.width = Math.ceil((w + pad * 2) * dpr); pic.height = Math.ceil((h + sh + pad * 2) * dpr);
+      c = pic.getContext("2d");
+      c.setTransform(dpr, 0, 0, dpr, (w / 2 + pad) * dpr, (h / 2 + sh + pad) * dpr);
+      // Studs along the top.
+      for (var i = 0; i < p.studs; i++) {
+        var sx = -w / 2 + i * pitch + (pitch - sw) / 2;
+        rr(sx, -h / 2 - sh, sw, sh + 2, 2);
+        var sg = c.createLinearGradient(sx, 0, sx + sw, 0);
+        sg.addColorStop(0, t[2]); sg.addColorStop(0.35, t[0]); sg.addColorStop(1, t[1]);
+        c.fillStyle = sg; c.fill();
+      }
+      // The body, lit from above and a little from the left.
+      rr(-w / 2, -h / 2, w, h, 2.5);
+      c.fillStyle = t[0]; c.fill();
+      var g = c.createLinearGradient(0, -h / 2, 0, h / 2);
+      g.addColorStop(0, "rgba(255,255,255,.14)"); g.addColorStop(0.25, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0,.22)");
+      c.fillStyle = g; c.fill();
+      c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(-w / 2 + 2, -h / 2 + 1, w - 4, 1);
+      c.fillStyle = t[1]; c.fillRect(-w / 2 + 1, h / 2 - 3, w - 2, 2);
+      if (p.print) {
+        c.fillStyle = t[3];
+        c.font = "600 " + Math.round(pitch * 0.36) + "px ui-monospace, 'SF Mono', Menlo, monospace";
+        c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText(p.print, 0, 1);
+      }
+      c = main;
+      p.pic = pic; p.ox = w / 2 + pad; p.oy = h / 2 + sh + pad; p.pw = pic.width / dpr; p.ph = pic.height / dpr;
+    }
+
+    // mix: how far between the last two physics steps this frame falls.
+    function draw(mix) {
+      if (mix === undefined) mix = 1;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
       // Lower bricks first, so a brick sitting on another hides the studs under it.
-      var bodies = M.Composite.allBodies(world).filter(function (b) { return !b.isStatic; })
-        .sort(function (a, b) { return b.position.y - a.position.y; });
-      var sw = pitch * 0.6, sh = pitch * 0.2;
-      bodies.forEach(function (b) {
-        var p = b.plugin, w = p.w, h = p.h, t = p.tone;
-        c.save(); c.translate(b.position.x, b.position.y); c.rotate(b.angle);
-        // Studs along the top.
-        for (var i = 0; i < p.studs; i++) {
-          var sx = -w / 2 + i * pitch + (pitch - sw) / 2;
-          rr(sx, -h / 2 - sh, sw, sh + 2, 2);
-          var sg = c.createLinearGradient(sx, 0, sx + sw, 0);
-          sg.addColorStop(0, t[2]); sg.addColorStop(0.35, t[0]); sg.addColorStop(1, t[1]);
-          c.fillStyle = sg; c.fill();
-        }
-        // The body, lit from above and a little from the left.
-        rr(-w / 2, -h / 2, w, h, 2.5);
-        c.fillStyle = t[0]; c.fill();
-        var g = c.createLinearGradient(0, -h / 2, 0, h / 2);
-        g.addColorStop(0, "rgba(255,255,255,.14)"); g.addColorStop(0.25, "rgba(255,255,255,0)"); g.addColorStop(1, "rgba(0,0,0,.22)");
-        c.fillStyle = g; c.fill();
-        c.fillStyle = "rgba(255,255,255,.18)"; c.fillRect(-w / 2 + 2, -h / 2 + 1, w - 4, 1);
-        c.fillStyle = t[1]; c.fillRect(-w / 2 + 1, h / 2 - 3, w - 2, 2);
-        if (p.print) {
-          c.fillStyle = t[3];
-          c.font = "600 " + Math.round(pitch * 0.36) + "px ui-monospace, 'SF Mono', Menlo, monospace";
-          c.textAlign = "center"; c.textBaseline = "middle";
-          c.fillText(p.print, 0, 1);
-        }
-        if (b === held) { rr(-w / 2 - 3, -h / 2 - sh - 3, w + 6, h + sh + 6, 5); c.strokeStyle = "rgba(236,235,232,.5)"; c.lineWidth = 1.5; c.stroke(); }
-        c.restore();
-      });
+      bricks.sort(function (a, b) { return b.position.y - a.position.y; });
+      for (var i = 0; i < bricks.length; i++) {
+        var b = bricks[i], p = b.plugin;
+        if (!p.pic) paint(p);
+        var x = p.px + (b.position.x - p.px) * mix, y = p.py + (b.position.y - p.py) * mix, a = p.pa + (b.angle - p.pa) * mix;
+        if (b === held) { x = b.position.x; y = b.position.y; a = b.angle; }
+        var cos = Math.cos(a) * dpr, sin = Math.sin(a) * dpr;
+        c.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr);
+        c.drawImage(p.pic, -p.ox, -p.oy, p.pw, p.ph);
+        if (b === held) { var sh = pitch * 0.2; rr(-p.w / 2 - 3, -p.h / 2 - sh - 3, p.w + 6, p.h + sh + 6, 5); c.strokeStyle = "rgba(236,235,232,.5)"; c.lineWidth = 1.5; c.stroke(); }
+      }
     }
 
-    function frame() {
+    // Physics takes fixed steps of a sixtieth, as many as the time that passed: the same
+    // speed on every screen, and smooth in between on a fast one.
+    var STEP = 1000 / 60, last = 0, owed = 0;
+    function frame(now) {
       raf = 0;
-      if (held) {
-        // A brick in the hand turns square.
-        M.Body.setAngle(held, held.angle * 0.8);
-        M.Body.setAngularVelocity(held, 0);
+      owed += last ? Math.min(now - last, 50) : STEP; last = now;
+      for (; owed >= STEP; owed -= STEP) {
+        for (var i = 0; i < bricks.length; i++) { var b = bricks[i], p = b.plugin; p.px = b.position.x; p.py = b.position.y; p.pa = b.angle; }
+        if (held) {
+          // A brick in the hand turns square.
+          M.Body.setAngle(held, held.angle * 0.8);
+          M.Body.setAngularVelocity(held, 0);
+        }
+        M.Engine.update(engine, STEP);
+        quiet = bricks.some(function (b) { return b.speed > 0.04; }) ? 0 : quiet + 1;
       }
-      M.Engine.update(engine, 1000 / 60);
-      draw();
-      var moving = M.Composite.allBodies(world).some(function (b) { return !b.isStatic && b.speed > 0.04; });
-      quiet = moving ? 0 : quiet + 1;
-      if (seen && (quiet < 60 || held)) raf = requestAnimationFrame(frame);
+      draw(owed / STEP);
+      if (seen && (quiet < 60 || held)) raf = requestAnimationFrame(frame); else { last = 0; owed = 0; draw(1); }
     }
     function wake() { quiet = 0; if (!raf && seen) raf = requestAnimationFrame(frame); }
-
-    var bricksAt = function (pt) { return M.Query.point(M.Composite.allBodies(world).filter(function (b) { return !b.isStatic; }), pt); };
 
     // Dragging, done here rather than with Matter's mouse: it picks the brick under the
     // pointer or the nearest one within a few pixels (the studs aren't part of the body),
@@ -139,7 +159,7 @@
     var drag = null;
     var at = function (e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     var pick = function (pt) {
-      var bodies = M.Composite.allBodies(world).filter(function (b) { return !b.isStatic; });
+      var bodies = bricks;
       var under = M.Query.point(bodies, pt);
       if (under.length) return under.sort(function (a, b) { return a.position.y - b.position.y; })[0];
       var best = null, gap = 14;
@@ -179,6 +199,7 @@
         M.Body.setInertia(b, Infinity);
         M.Body.setVelocity(b, { x: 0, y: Math.min(b.velocity.y, 2) });
         var half = b.plugin.studs % 2 ? pitch / 2 : 0;
+        b.plugin.px = b.position.x; b.plugin.py = b.position.y; b.plugin.pa = 0;
         M.Body.setPosition(b, { x: Math.round((b.position.x - half) / pitch) * pitch + half, y: b.position.y });
         wake();
       };

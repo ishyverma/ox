@@ -142,30 +142,37 @@
   /* ---------- metalCards ---------- */
   function metalCards(cards) {
     cards.forEach(function (card) {
-      var cur = { rx: 0, ry: 0, gx: 30, gy: 20 }, goal = { rx: 0, ry: 0, gx: 30, gy: 20 }, raf = 0, t = Math.random() * 10, inside = false;
-      function frame() {
-        raf = 0;
-        if (!inside && !still) { // a slow drift keeps the foil alive
-          t += 0.012;
+      var cur = { rx: 0, ry: 0, gx: 30, gy: 20 }, goal = { rx: 0, ry: 0, gx: 30, gy: 20 }, raf = 0, t = Math.random() * 10, inside = false, last = 0;
+      var light = card.querySelector(".glint i"), W = 0, H = 0, box = null;
+      if (still) return;
+      // The observer hands over the size without forcing a layout.
+      new ResizeObserver(function (e) { W = e[0].contentRect.width; H = e[0].contentRect.height; }).observe(card);
+      function frame(now) {
+        // By the clock, not by the frame, so it moves the same at 60 and 120 Hz.
+        var dt = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60; last = now;
+        if (!inside) { // a slow drift keeps the foil alive
+          t += dt * 0.72;
           goal.gx = 50 + Math.sin(t) * 40; goal.gy = 40 + Math.sin(t * 0.7) * 30;
           goal.rx = Math.sin(t * 0.8) * 2; goal.ry = Math.sin(t * 0.6) * 3;
         }
-        var moved = 0;
-        ["rx", "ry", "gx", "gy"].forEach(function (k) { var d = goal[k] - cur[k]; cur[k] += d * 0.12; moved += Math.abs(d); });
-        card.style.transform = "perspective(900px) rotateX(" + cur.rx.toFixed(2) + "deg) rotateY(" + cur.ry.toFixed(2) + "deg)";
-        card.style.setProperty("--gx", cur.gx.toFixed(1) + "%");
-        card.style.setProperty("--gy", cur.gy.toFixed(1) + "%");
-        if (moved > 0.05 || !inside) raf = requestAnimationFrame(frame);
+        var k = 1 - Math.exp(-dt / 0.13);
+        cur.rx += (goal.rx - cur.rx) * k; cur.ry += (goal.ry - cur.ry) * k;
+        cur.gx += (goal.gx - cur.gx) * k; cur.gy += (goal.gy - cur.gy) * k;
+        card.style.transform = "perspective(900px) rotateX(" + cur.rx.toFixed(3) + "deg) rotateY(" + cur.ry.toFixed(3) + "deg)";
+        if (light) light.style.transform = "translate(" + (cur.gx / 100 * W).toFixed(1) + "px," + (cur.gy / 100 * H).toFixed(1) + "px)";
+        raf = requestAnimationFrame(frame);
       }
-      if (still) return;
-      var seen = new IntersectionObserver(function (e) { if (e[0].isIntersecting && !raf) raf = requestAnimationFrame(frame); else if (!e[0].isIntersecting) { cancelAnimationFrame(raf); raf = 0; } });
-      seen.observe(card);
+      new IntersectionObserver(function (e) {
+        cancelAnimationFrame(raf); raf = 0; last = 0;
+        if (e[0].isIntersecting) raf = requestAnimationFrame(frame);
+      }).observe(card);
+      card.addEventListener("pointerenter", function () { box = card.getBoundingClientRect(); });
       card.addEventListener("pointermove", function (e) {
-        var b = card.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+        var b = box || (box = card.getBoundingClientRect()), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
         inside = true; goal.ry = (x - 0.5) * 14; goal.rx = (0.5 - y) * 10; goal.gx = x * 100; goal.gy = y * 100;
-        if (!raf) raf = requestAnimationFrame(frame);
       });
-      card.addEventListener("pointerleave", function () { inside = false; goal.rx = 0; goal.ry = 0; if (!raf) raf = requestAnimationFrame(frame); });
+      card.addEventListener("pointerleave", function () { inside = false; box = null; });
+      addEventListener("scroll", function () { box = null; }, { passive: true });
     });
   }
 
@@ -208,6 +215,7 @@
   };
   // A peel: the sticker is cut along a fold line x - y = c (from its top-right corner),
   // the part past the fold is mirrored over it and shows its pale back. Lower c peels more.
+  var EDGE = {};
   function sticker(el) {
     var shape = SHAPES[el.getAttribute("data-shape")] || SHAPES.disc;
     var color = el.getAttribute("data-color") || "#8b6cf6";
@@ -237,9 +245,13 @@
     // The fold starts at the shape's own top-right edge (plus its white border), not the box's corner.
     var outline = flap.querySelector("path"), len = outline.getTotalLength ? outline.getTotalLength() : 0;
     if (len) {
-      var edge = -Infinity;
-      for (var u = 0; u <= len; u += len / 160) { var q = outline.getPointAtLength(u); edge = Math.max(edge, q.x - q.y); }
-      far = edge + 6.5;
+      // Measured once per shape: walking the outline is the slow part of making a sticker.
+      if (EDGE[shape] === undefined) {
+        var edge = -Infinity;
+        for (var u = 0; u <= len; u += len / 80) { var q = outline.getPointAtLength(u); edge = Math.max(edge, q.x - q.y); }
+        EDGE[shape] = edge;
+      }
+      far = EDGE[shape] + 6.5;
     }
     var setPeel = function (c) {
       var B = 600;
@@ -253,13 +265,15 @@
       back.setAttribute("x2", far / 2); back.setAttribute("y2", -far / 2);
     };
     // A spring toward the goal, so the corner lifts and settles back softly.
-    var cur = far, vel = 0, goal = far, raf = 0;
-    var step = function () {
+    var cur = far, vel = 0, goal = far, raf = 0, last = 0, owed = 0;
+    var step = function (now) {
       raf = 0;
-      var f = (goal - cur) * 0.16 - vel * 0.32; vel += f; cur += vel;
+      // The spring runs at a fixed 60 steps a second whatever the screen does.
+      owed += last ? Math.min(now - last, 50) : 1000 / 60; last = now;
+      for (; owed >= 1000 / 60 - 0.5; owed -= 1000 / 60) { vel += (goal - cur) * 0.16 - vel * 0.32; cur += vel; }
       if (Math.abs(goal - cur) < 0.05 && Math.abs(vel) < 0.05) cur = goal;
       setPeel(cur);
-      if (cur !== goal) raf = requestAnimationFrame(step);
+      if (cur !== goal) raf = requestAnimationFrame(step); else { last = 0; owed = 0; }
     };
     el.peel = function (amount) { // 0 = flat, 1 = peeled far
       goal = far - amount * box[3] * 0.62;
@@ -377,22 +391,26 @@
       var track = slide.querySelector(".track"), thumb = slide.querySelector(".thumb"), fill = slide.querySelector(".fill");
       var face = slide.querySelector(".sticker"), says = slide.querySelector("[data-says]");
       var num = { set textContent(v) { var t = face.querySelector("text"); if (t) t.textContent = v; } };
-      var MIN = 1, MAX = 20, value = 5;
+      var MIN = 1, MAX = 20, value = 5, shown = 0, wide = 112, left = 0;
+      new ResizeObserver(function (e) { wide = e[0].contentRect.width; set(value); }).observe(track);
       var set = function (v) {
         value = Math.max(MIN, Math.min(MAX, Math.round(v)));
         var t = (value - MIN) / (MAX - MIN);
         // The thumb's centre travels between its own half-widths, so it never hangs off either end.
-        thumb.style.left = "calc(" + t + " * (100% - 112px) + 56px)";
-        fill.style.width = "calc(" + t + " * (100% - 112px) + 56px)";
+        var x = t * (wide - 112);
+        thumb.style.transform = "translateX(" + x.toFixed(1) + "px)";
+        fill.style.transform = "translateX(" + (x + 56 - wide).toFixed(1) + "px)";
+        if (shown === value) return;
+        shown = value;
         num.textContent = value;
         thumb.setAttribute("aria-valuenow", value);
         thumb.setAttribute("aria-valuetext", "$" + value + " a day");
         says.textContent = "OX_DAILY_BUDGET=" + value;
       };
-      var fromX = function (x) { var b = track.getBoundingClientRect(); set(MIN + ((x - b.left) / b.width) * (MAX - MIN)); };
+      var fromX = function (x) { set(MIN + ((x - left) / wide) * (MAX - MIN)); };
       var held = false;
       track.parentNode.addEventListener("pointerdown", function (e) {
-        if (held) return; held = true; thumb.classList.add("held"); rest();
+        if (held) return; held = true; left = track.getBoundingClientRect().left; thumb.classList.add("held"); rest();
         track.parentNode.setPointerCapture(e.pointerId); fromX(e.clientX);
       });
       track.parentNode.addEventListener("pointermove", function (e) { if (held) fromX(e.clientX); });
