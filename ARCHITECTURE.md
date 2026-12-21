@@ -34,20 +34,31 @@ your machine                                          elsewhere
 Everything runs here except the model itself. One Node process, one SQLite
 file, no container, no daemon beside it, nothing to install but the project.
 
-## 2. Why there is no sandbox
+## 2. Two engines, and no sandbox
+
+Two engines can do the work, and they make different trades.
+
+**`claude-code`**, the default without an API key, hands the task to the `claude`
+command in a working copy of the repository under `~/.ox/work`, one per
+conversation. It can run the project's own tests and iterate until they pass.
+Those commands run on your machine, as you: there is no sandbox around them, so
+list only repositories whose code you would run yourself.
+
+**`api`** calls the model directly and has no working copy. The rest of this
+section is about that engine.
 
 A coding agent that executes code needs an isolated machine: cleanup, resource
 limits, concurrency, keeping secrets out of the container. That is most of the
 work, and getting it subtly wrong is how a project that holds push access to
 your repositories ends.
 
-ox does not execute code. It reads a repository through the GitHub API and
+The `api` engine does not execute code. It reads a repository through the GitHub API and
 proposes whole files; the commit is assembled from blobs and pushed as a branch.
 No working copy, no shell, no container.
 
-**What this costs, and it is not small: ox cannot run your tests.** Where a
-sandboxed agent would run the suite and iterate until green, ox has to be right
-by reading. So the prompt pushes it that way — read more before writing, prefer
+**What this costs, and it is not small: this engine cannot run your tests.** Where
+the other would run the suite and iterate until green, it has to be right by
+reading. So the prompt pushes it that way — read more before writing, prefer
 the smallest change that can work, prefer a change whose correctness is obvious
 on inspection over a clever one that would need a test run to trust. Every pull
 request says in its own body what could not be verified, because the alternative
