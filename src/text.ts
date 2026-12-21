@@ -8,9 +8,20 @@
 
 /** Markdown turned into plain, readable text. Code keeps its words; links keep their address. */
 export function plain(text: string): string {
+  // Split on fenced blocks: the code in them is kept exactly as written, since
+  // "# install" there is a comment, not a heading. Only the fence lines go.
+  return text
+    .split(/^(```[^\n]*\n[\s\S]*?^```[^\n]*$)/m)
+    .map((part, index) => (index % 2 === 1 ? part.replace(/^```[^\n]*\n/, "").replace(/\n?```[^\n]*$/, "") : prose(part)))
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function prose(text: string): string {
   return (
     text
-      // Code fences: keep the code, drop the fence lines.
+      // A fence that was never closed.
       .replace(/^```[^\n]*\n?/gm, "")
       // Headings become ordinary lines.
       .replace(/^#{1,6}\s+/gm, "")
@@ -31,8 +42,6 @@ export function plain(text: string): string {
       .replace(/^\s*([-*_])\1{2,}\s*$/gm, "")
       .replace(/^\|?[\s:|-]+\|[\s:|-]*$/gm, "")
       .replace(/^\|(.*)\|$/gm, (_, row: string) => row.split("|").map((cell) => cell.trim()).join(" · "))
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
   );
 }
 

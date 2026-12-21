@@ -9,6 +9,11 @@ describe("plain", () => {
     const md = "## Done\n**Fixed** the `cron` error in *src/cron.ts*.\n\n- one\n- two\n\nSee [the PR](https://x.dev/pr/1).\n```ts\nconst a = 1;\n```";
     expect(plain(md)).toBe("Done\nFixed the cron error in src/cron.ts.\n\n• one\n• two\n\nSee the PR (https://x.dev/pr/1).\nconst a = 1;");
   });
+  it("keeps code exactly as it was written", () => {
+    const md = "Run **this**:\n\n```sh\n# install first\npnpm install\n- a_b_c **kept** `x`\n```\n\nThen *push*.";
+    expect(plain(md)).toBe("Run this:\n\n# install first\npnpm install\n- a_b_c **kept** `x`\n\nThen push.");
+    expect(plain("```ts\nconst a = 1;")).toBe("const a = 1;");
+  });
   it("leaves ordinary text and snake_case alone", () => {
     expect(plain("Set OX_DAILY_BUDGET to 5 * 2 = 10.")).toBe("Set OX_DAILY_BUDGET to 5 * 2 = 10.");
   });
