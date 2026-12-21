@@ -145,6 +145,7 @@ ox graduate <repo>          propose proved notes for the repo's CLAUDE.md
 ox dashboard                the dashboard alone
 ox serve                    chat bot(s), dashboard and sweeper
 ox demo                     the dashboard on invented history
+ox version                  which ox this is
 ```
 
 In chat: send a task, with a repository name first if you have more than one.
@@ -155,15 +156,20 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
 
 | Variable | What it does | Default |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | read repositories, open pull requests | required |
-| `OX_REPOS` | repositories it may work in, `owner/name, …` | required |
+| `GITHUB_TOKEN` | a token to use instead of signing in with GitHub | off |
+| `OX_REPOS` | repositories it may work in, on top of the ones you chose on GitHub | none |
+| `OX_GITHUB_COMMENTS` | answer `/ox …` in GitHub comments; `off` stops it | `on` |
+| `OX_ENGINE` | who does the work: `claude-code` or `api` | `api` with an API key, else `claude-code` |
+| `OX_WORKDIR` | where the `claude-code` engine keeps its copies | `~/.ox/work` |
+| `OX_CLAUDE_MODEL` | the model the `claude-code` engine asks for | its own default |
+| `ANTHROPIC_API_KEY` | the key the `api` engine uses | off |
 | `OX_DEFAULT_REPO` | used when a task names none | the only repo, if there is one |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_ID` | the Telegram bot, and the one user it answers | off |
 | `DISCORD_BOT_TOKEN`, `DISCORD_OWNER_ID` | the Discord bot, and the one user it answers | off |
 | `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_OWNER_ID` | the Slack app over Socket Mode, and the one member it answers | off |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_OWNER` | WhatsApp Cloud API, and the one number it answers | off |
 | `OX_WHATSAPP_PORT` | the WhatsApp webhook, on localhost, for a tunnel | `4320` |
-| `OX_DAILY_BUDGET` | dollars a day before ox refuses new tasks | `5` |
+| `OX_DAILY_BUDGET` | dollars a day before the `api` engine refuses new tasks | `5` |
 | `OX_CONCURRENCY` | tasks at once | `2` |
 | `OX_DB` | where everything it knows lives | `ox.db` |
 | `OX_PORT` | the dashboard, on localhost only | `4319` |
