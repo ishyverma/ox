@@ -37,6 +37,9 @@ export function serve(services: Services, port: number, options: { demo?: boolea
 }
 
 async function route(services: Services, request: IncomingMessage, response: ServerResponse, demo: boolean): Promise<void> {
+  // No other site may put the dashboard in a frame, or have its files read as another type.
+  response.setHeader("x-frame-options", "DENY");
+  response.setHeader("x-content-type-options", "nosniff");
   if (!isLocal(request.headers.host)) {
     send(response, 403, { error: "the dashboard only answers on localhost" });
     return;
