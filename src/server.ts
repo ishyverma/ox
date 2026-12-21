@@ -12,6 +12,16 @@ import { live } from "./live.js";
 import { PAGE } from "./ui.js";
 import { startOfToday, type Services } from "./run.js";
 
+/**
+ * Whether a request was really addressed to this machine. A web page can point
+ * its own domain at 127.0.0.1 and have the browser read a local server through
+ * it (DNS rebinding); the Host header still names that domain, so it gives the
+ * page away.
+ */
+export function isLocal(host: string | undefined): boolean {
+  return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? "");
+}
+
 export function serve(services: Services, port: number, options: { demo?: boolean } = {}): () => void {
   const server = createServer((request, response) => {
     void route(services, request, response, options.demo === true).catch(() => send(response, 500, { error: "something broke" }));
@@ -27,6 +37,10 @@ export function serve(services: Services, port: number, options: { demo?: boolea
 }
 
 async function route(services: Services, request: IncomingMessage, response: ServerResponse, demo: boolean): Promise<void> {
+  if (!isLocal(request.headers.host)) {
+    send(response, 403, { error: "the dashboard only answers on localhost" });
+    return;
+  }
   const url = new URL(request.url ?? "/", "http://localhost");
   const repo = url.searchParams.get("repo") ?? undefined;
 
