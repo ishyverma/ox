@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.26.0",
   "description": "A coding agent you text a bug to. It opens a pull request and learns from what you merge.",
   "keywords": ["coding-agent", "pull-requests", "telegram", "discord", "slack", "github-app", "self-hosted"],
   "homepage": "https://ox-agent.vercel.app",
