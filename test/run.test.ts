@@ -8,7 +8,7 @@ import type { GitHub } from "../src/github.js";
 import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
 import { MemoryStore } from "../src/memory/store.js";
-import { continuation, runTask, startOfToday, type Services } from "../src/run.js";
+import { carriesOn, continuation, runTask, startOfToday, type Services } from "../src/run.js";
 
 const config = {
   repos: { dply: "https://github.com/ishyverma/dply" },
@@ -146,4 +146,30 @@ test("a long chain of replies keeps only its newest context", () => {
   const text = continuation(s.episodes.get(long.id)!, "and one more thing");
   expect(text.length).toBeLessThan(5000);
   expect(text).toContain("END");
+});
+
+test("one pull request is one thread, however long it was quiet, and so is one opened from it", () => {
+  const s = services();
+  const later = Date.now() + 5 * 24 * 60 * 60_000;
+  const first = s.episodes.start("dply", "fix it");
+  s.episodes.finish(first.id, { status: "shipped", prNumber: 3, prUrl: "https://github.com/ishyverma/dply/pull/3" });
+  s.episodes.link("github", "ishyverma/dply#2", "c1", first.id);
+
+  const on = (channel: string, chat: string) => carriesOn(s.episodes, { channel, chat }, later)?.id;
+  expect(on("github", "ishyverma/dply#2")).toBe(first.id);
+  expect(on("github", "ishyverma/dply#3")).toBe(first.id);
+  expect(on("github", "ishyverma/dply#4")).toBeUndefined();
+  // A chat app still moves on after an hour.
+  s.episodes.link("telegram", "7", "m1", first.id);
+  expect(on("telegram", "7")).toBeUndefined();
+});
+
+test("a question or a failed push in between forgets neither the session nor the pull request", () => {
+  const s = services();
+  const first = s.episodes.start("dply", "fix it");
+  s.episodes.setSession(first.id, "session-1");
+  s.episodes.finish(first.id, { status: "shipped", prNumber: 3, prUrl: "https://github.com/ishyverma/dply/pull/3" });
+  const second = s.episodes.start("dply", "and this", "task", first.conversationId);
+  s.episodes.finish(second.id, { status: "failed", error: "403" });
+  expect(s.episodes.standing(first.conversationId)).toMatchObject({ id: second.id, status: "failed", sessionId: "session-1", prNumber: 3 });
 });

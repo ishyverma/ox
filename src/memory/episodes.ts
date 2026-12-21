@@ -130,6 +130,35 @@ export class Episodes {
     return rows.map(toEpisode);
   }
 
+  /**
+   * Where a conversation stands: its newest task, with the last Claude Code
+   * session and the last pull request filled in from earlier ones. A question
+   * in between, or a failed push, must not make ox forget either.
+   */
+  standing(conversationId: string): Episode | undefined {
+    const turns = this.conversation(conversationId);
+    const last = turns.at(-1);
+    if (!last) return undefined;
+    const session = turns.findLast((turn) => turn.sessionId)?.sessionId;
+    const shipped = turns.findLast((turn) => turn.prNumber !== undefined && turn.prUrl);
+    return {
+      ...last,
+      ...(session ? { sessionId: session } : {}),
+      ...(shipped ? { prNumber: shipped.prNumber!, prUrl: shipped.prUrl! } : {}),
+    };
+  }
+
+  /** The newest task asked for in `channel` that opened or added to this pull request. */
+  ofPullRequest(prUrl: string, channel: string): Episode | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT e.id AS id FROM episodes e JOIN threads t ON t.episode_id = e.id
+          WHERE e.pr_url = ? AND t.channel = ? ORDER BY e.started_at DESC, e.rowid DESC LIMIT 1`,
+      )
+      .get(prUrl, channel) as { id: string } | undefined;
+    return row ? this.get(row.id) : undefined;
+  }
+
   /** The newest task tied to a chat, whatever message it came from. */
   latestInChat(channel: string, chat: string): Episode | undefined {
     const row = this.db

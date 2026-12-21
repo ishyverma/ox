@@ -76,15 +76,17 @@ export async function runTask(
   progress.note(`recalled ${recalled.length} note(s), ${corrections.length} recent correction(s)`);
 
   try {
-    // A follow-up to a pull request that is still open works on that pull
-    // request's branch and adds to it. Anything else starts from the default.
+    // The pull request the owner commented on comes first. Otherwise a
+    // follow-up to one that is still open works on its branch and adds to it.
+    // Anything else starts from the default branch.
     const earlier = options.followUp;
     const branch =
-      earlier?.status === "shipped" && earlier.prNumber !== undefined
+      !options.pullRequest && earlier?.prNumber !== undefined
         ? await github.openBranch(slug, earlier.prNumber).catch(() => undefined)
         : undefined;
     const followUp =
-      branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : options.pullRequest;
+      options.pullRequest ??
+      (branch && earlier?.prNumber !== undefined && earlier.prUrl ? { number: earlier.prNumber, url: earlier.prUrl, branch } : undefined);
     if (followUp) progress.note(`following up #${followUp.number} on ${followUp.branch}`);
     const ref = followUp?.branch ?? (await github.defaultBranch(slug));
     const resume = options.conversation?.sessionId;
@@ -144,6 +146,31 @@ export async function runTask(
     episodes.finish(episode.id, { status: "failed", error: detail });
     return { episodeId: episode.id, reply: `That didn't work: ${detail}` };
   }
+}
+
+/** How long a chat's last task stays the context for the next message. */
+const CONVERSATION_MS = 60 * 60_000;
+
+/**
+ * The task a new message carries on from, if any.
+ *
+ * In a chat app: the one it replies to, or the chat's last if that was recent
+ * or is still running. On GitHub an issue or pull request is one thread however
+ * long it stays quiet, and a pull request opened from a thread belongs to it.
+ */
+export function carriesOn(
+  episodes: Episodes,
+  message: { channel: string; chat: string; replyTo?: string | undefined },
+  at = Date.now(),
+): Episode | undefined {
+  const replied = message.replyTo ? episodes.byMessage(message.channel, message.chat, message.replyTo) : undefined;
+  if (replied) return replied;
+  const latest = episodes.latestInChat(message.channel, message.chat);
+  if (message.channel === "github") {
+    return latest ?? episodes.ofPullRequest(`https://github.com/${message.chat.replace("#", "/pull/")}`, message.channel);
+  }
+  if (!latest) return undefined;
+  return latest.status === "running" || at - Date.parse(latest.endedAt ?? latest.startedAt) < CONVERSATION_MS ? latest : undefined;
 }
 
 /** Midnight, local time, as an ISO timestamp. */

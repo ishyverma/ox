@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { changedPaths, verdictOf } from "../src/claude-code.js";
+import { catchUp, changedPaths, verdictOf } from "../src/claude-code.js";
 import { loadConfig } from "../src/config.js";
 
 describe("verdictOf", () => {
@@ -34,5 +38,30 @@ describe("engine", () => {
   });
   it("refuses an engine it doesn't know", () => {
     expect(() => loadConfig({ ...base, OX_ENGINE: "gpt" })).toThrow(/isn't an engine/);
+  });
+});
+
+describe("catchUp", () => {
+  it("brings a clean working copy up to date, and never touches unshipped edits", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ox-copy-"));
+    const git = (dir: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, stdio: "pipe" });
+    const origin = join(root, "origin");
+    const copy = join(root, "copy");
+    git(root, "init", "-q", "-b", "main", origin);
+    const commit = (text: string) => {
+      writeFileSync(join(origin, "a.txt"), text);
+      git(origin, "add", "-A");
+      git(origin, "commit", "-q", "-m", text);
+    };
+    commit("one");
+    git(root, "clone", "-q", origin, copy);
+    expect(await catchUp(copy, "main", "")).toBe(false);
+    commit("two");
+    expect(await catchUp(copy, "main", "")).toBe(true);
+    expect(readFileSync(join(copy, "a.txt"), "utf8")).toBe("two");
+    writeFileSync(join(copy, "a.txt"), "mine");
+    commit("three");
+    expect(await catchUp(copy, "main", "")).toBe(false);
+    expect(readFileSync(join(copy, "a.txt"), "utf8")).toBe("mine");
   });
 });

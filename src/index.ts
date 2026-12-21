@@ -27,7 +27,7 @@ import { sweep } from "./memory/learn.js";
 import { MemoryStore } from "./memory/store.js";
 import { parseMessage, titleOf } from "./parse.js";
 import { Queue } from "./queue.js";
-import { continuation, runTask, startOfToday, type Services } from "./run.js";
+import { carriesOn, continuation, runTask, startOfToday, type Services } from "./run.js";
 import { serve } from "./server.js";
 import { onIt, plain } from "./text.js";
 import type { Episode } from "./memory/episodes.js";
@@ -166,11 +166,12 @@ interface Deps {
   config: Config;
 }
 
-/** How long a chat's last task stays the context for the next message. */
-const CONVERSATION_MS = 60 * 60_000;
 /** Chats whose next message starts a new conversation (after /new). */
 const fresh = new Set<string>();
-/** Tasks from one chat run one after another, so each sees what the last one did. */
+/**
+ * Tasks from one chat run one after another, so each sees what the last one
+ * did. Conversations are here too: two pull requests can share one.
+ */
 const chains = new Map<string, Promise<unknown>>();
 
 async function handle(deps: Deps, channel: Channel, message: Message): Promise<void> {
@@ -194,13 +195,10 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
     return;
   }
 
-  // The conversation this message belongs to: the task it replies to, or else
-  // the chat's last task if it was recent (or is still running), unless /new.
-  const replied = message.replyTo ? services.episodes.byMessage(channel.name, message.chat, message.replyTo) : undefined;
-  const latest = replied || fresh.has(chatKey) ? undefined : services.episodes.latestInChat(channel.name, message.chat);
-  const recent = latest && (latest.status === "running" || Date.now() - Date.parse(latest.endedAt ?? latest.startedAt) < CONVERSATION_MS);
-  const continues = replied ?? (recent ? latest : undefined);
-  const pending = chains.has(chatKey);
+  // After /new, only an explicit reply reaches back to an earlier task.
+  const continues = fresh.has(chatKey) && !message.replyTo ? undefined : carriesOn(services.episodes, message);
+  const keys = continues ? [chatKey, continues.conversationId] : [chatKey];
+  const pending = keys.some((key) => chains.has(key));
   fresh.delete(chatKey);
 
   if (Object.keys(config.repos).length === 0) {
@@ -213,7 +211,7 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
     return;
   }
 
-  const previous = chains.get(chatKey) ?? Promise.resolve();
+  const previous = Promise.all(keys.map((key) => chains.get(key)));
   let settle!: () => void;
   const done = new Promise<void>((resolve) => (settle = resolve));
   const accepted = queue.add({
@@ -223,8 +221,8 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
         await previous;
         // Decided now, not when the message arrived: the task before may have just finished.
         let earlier: Episode | undefined;
-        if (continues) earlier = services.episodes.conversation(continues.conversationId).at(-1) ?? continues;
-        else if (pending) earlier = services.episodes.latestInChat(channel.name, message.chat);
+        const before = continues ?? (pending ? services.episodes.latestInChat(channel.name, message.chat) : undefined);
+        if (before) earlier = services.episodes.standing(before.conversationId) ?? before;
         const resumable = earlier?.sessionId && config.engine === "claude-code";
         const task = earlier && !resumable ? continuation(earlier, parsed.text) : parsed.text;
 
@@ -266,12 +264,13 @@ async function handle(deps: Deps, channel: Channel, message: Message): Promise<v
     },
   });
   if (!accepted) return;
-  chains.set(chatKey, done);
+  for (const key of keys) chains.set(key, done);
   void done.then(() => {
-    if (chains.get(chatKey) === done) chains.delete(chatKey);
+    for (const key of keys) if (chains.get(key) === done) chains.delete(key);
   });
   console.log(`[${channel.name} → ${repo}]${continues || pending ? " (same conversation)" : ""} ${titleOf(parsed.text)}`);
-  if (pending) await reply("Got it. I'll do this right after the one I'm on.");
+  // On GitHub the 👀 already says so.
+  if (pending && channel.name !== "github") await reply("Got it. I'll do this right after the one I'm on.");
 }
 
 /** The last message of a task, the way a colleague would say it. */

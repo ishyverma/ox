@@ -143,6 +143,22 @@ async function workingCopy(options: ClaudeCodeOptions, conversation: string, ref
   return { dir, fresh: true };
 }
 
+/**
+ * Brings a conversation's working copy up to `ref`: the pull request may have
+ * been merged, or pushed to, since the last message, and ox pushes whole files,
+ * so an old copy would undo someone's newer work. Unshipped edits are left
+ * exactly as they are. Returns whether the files changed.
+ */
+export async function catchUp(dir: string, ref: string, token: string): Promise<boolean> {
+  const { stdout: dirty } = await git(dir, ["status", "--porcelain"], token);
+  if (dirty.trim()) return false;
+  await git(dir, ["fetch", "--quiet", "origin", ref], token);
+  const { stdout: trees } = await git(dir, ["rev-parse", "HEAD^{tree}", "FETCH_HEAD^{tree}"], token);
+  const [here, there] = trees.trim().split("\n");
+  await git(dir, ["reset", "--quiet", "--hard", "FETCH_HEAD"], token);
+  return here !== there;
+}
+
 interface Run {
   text: string;
   sessionId?: string;
@@ -275,11 +291,13 @@ export async function runClaudeCode(
 ): Promise<RunOutput> {
   const conversation = input.conversationId ?? input.episodeId;
   const { dir, fresh } = await workingCopy(options, conversation, input.ref);
-  progress.note(fresh ? `new working copy of ${options.slug} at ${input.ref}` : "same working copy as before");
+  const moved = !fresh && (await catchUp(dir, input.ref, options.token));
+  progress.note(fresh ? `new working copy of ${options.slug} at ${input.ref}` : `same working copy as before${moved ? `, brought up to ${input.ref}` : ""}`);
 
   // A resumed session already has the briefing and everything said so far.
   const resume = fresh ? undefined : input.resume;
-  const prompt = resume ? input.task : `${briefing(input.repo, input.recalled, input.corrections)}\n\n---\n\nTask: ${input.task}`;
+  const since = moved ? `(The working copy is now at the latest ${input.ref}, so files may differ from what you remember. Look again before you edit.)\n\n` : "";
+  const prompt = resume ? since + input.task : `${briefing(input.repo, input.recalled, input.corrections)}\n\n---\n\nTask: ${input.task}`;
   const run = await claude(dir, prompt, resume, options, input.episodeId, progress);
   // Nothing is billed per task on a plan, so nothing counts against the daily budget.
   const done = {
