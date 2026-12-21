@@ -23,7 +23,8 @@ import { serve } from "./server.js";
 
 const HELP = `ox — a coding agent that remembers what it learned
 
-  ox serve                     the Telegram bot, the dashboard and the sweeper
+  ox serve                     listen on GitHub and your chat apps, with the
+                               dashboard and the sweeper
   ox dashboard                 just the dashboard, on localhost
   ox demo                      the dashboard on six weeks of invented history:
                                no keys, no tokens, nothing to set up
