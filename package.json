@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Message a coding agent on Telegram; get a pull request back. Runs on your own keys.",
+  "description": "A coding agent you text a bug to. It opens a pull request and learns from what you merge.",
+  "keywords": ["coding-agent", "pull-requests", "telegram", "discord", "slack", "github-app", "self-hosted"],
+  "homepage": "https://ox-agent.vercel.app",
+  "repository": { "type": "git", "url": "git+https://github.com/ishyverma/ox.git" },
+  "bugs": "https://github.com/ishyverma/ox/issues",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=22.13"
