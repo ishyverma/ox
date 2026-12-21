@@ -1,5 +1,8 @@
 # ox
 
+[![check](https://github.com/ishyverma/ox/actions/workflows/check.yml/badge.svg)](https://github.com/ishyverma/ox/actions/workflows/check.yml)
+
+[![Text a bug, get a pull request. ox-agent.vercel.app](site/brand/ox-card.jpg)](https://ox-agent.vercel.app)
 A coding agent you message from Telegram, Discord, Slack or WhatsApp. It reads your repository,
 opens a pull request, and remembers what it learned — and it knows whether what
 it remembers is any good, because it checks what you did with the pull request.
