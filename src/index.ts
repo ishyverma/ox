@@ -120,7 +120,8 @@ async function main(): Promise<void> {
 
   // Grade finished work on a timer: a pull request merged an hour from now is
   // what teaches the memory layer whether it was right.
-  const sweeper = setInterval(() => {
+  // Once at the start too, for what was merged or closed while ox was off.
+  const grade = () => {
     void sweep(github, services.episodes, services.memories, config.repos)
       .then((swept) => {
         if (swept.settled.length > 0 || swept.retired.length > 0) {
@@ -128,7 +129,9 @@ async function main(): Promise<void> {
         }
       })
       .catch((error: unknown) => console.error(`sweep failed: ${error instanceof Error ? error.message : String(error)}`));
-  }, config.sweepMinutes * 60_000);
+  };
+  grade();
+  const sweeper = setInterval(grade, config.sweepMinutes * 60_000);
   sweeper.unref();
 
   const deps: Deps = { services, queue, config };

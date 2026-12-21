@@ -134,6 +134,8 @@ export interface ToolContext {
   staged: Map<string, Change>;
   /** Set when this task follows up an open pull request: ox pushes to its branch instead of opening another. */
   followUp?: { number: number; url: string; branch: string };
+  /** Replaces the pull request's closing line, which otherwise says no tests were run. */
+  footer?: string;
   /** Set when the model opened a pull request or gave up: the loop then ends. */
   finished?: { kind: "shipped"; number: number; url: string } | { kind: "asked"; question: string };
   onNote(line: string): void;
@@ -198,6 +200,7 @@ export async function runTool(name: string, input: Record<string, unknown>, ctx:
         .replace(/^-+|-+$/g, "")
         .slice(0, 40);
       const pull = await ctx.github.openPullRequest({
+        ...(ctx.footer ? { footer: ctx.footer } : {}),
         repo: on,
         branch: `ox/${slug || "task"}-${Date.now().toString(36).slice(-4)}`,
         base: ctx.ref,

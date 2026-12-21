@@ -318,6 +318,7 @@ export async function runClaudeCode(
     ref: input.ref,
     episodeId: input.episodeId,
     staged: new Map<string, Change>(),
+    footer: "Opened by [ox](https://github.com/ishyverma/ox) through Claude Code, on its owner's laptop. Any tests it ran are described above.",
     ...(input.followUp === undefined ? {} : { followUp: input.followUp }),
     onNote: progress.note,
   };
@@ -360,10 +361,9 @@ export async function runClaudeCode(
   }
   progress.note(`${ctx.staged.size} file(s) changed`);
   progress.activity?.("Opening the pull request");
-  const footer = "\n\n---\nMade by ox through Claude Code, on the owner's laptop.";
   await runTool(
     "open_pull_request",
-    { title: verdict.title ?? input.task.slice(0, 70), body: (verdict.body ?? said) + footer, branch_slug: verdict.branch ?? "task", ...(verdict.draft ? { draft: true } : {}) },
+    { title: verdict.title ?? input.task.slice(0, 70), body: verdict.body ?? said, branch_slug: verdict.branch ?? "task", ...(verdict.draft ? { draft: true } : {}) },
     ctx,
   );
   const finished = ctx.finished;

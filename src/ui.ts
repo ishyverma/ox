@@ -346,7 +346,7 @@ th:not(:first-child), td:not(:first-child) { text-align: right; }
         <button type="button" data-f="wait" aria-pressed="false">Open</button>
         <button type="button" data-f="good" aria-pressed="false">Merged</button>
         <button type="button" data-f="bad" aria-pressed="false">Closed</button>
-        <button type="button" data-f="quiet" aria-pressed="false">Asked</button>
+        <button type="button" data-f="quiet" aria-pressed="false">Answered</button>
       </div>
       <div class="list"><div class="sel" id="sel" aria-hidden="true"></div><div id="tasks" role="list"></div></div>
     </div>
@@ -442,14 +442,6 @@ function ago(iso) {
   if (s < 86400 * 30) return Math.floor(s / 86400) + "d";
   return new Date(iso).toLocaleDateString();
 }
-function title(e) {
-  var line = (e.request || "task").split(NL)[0];
-  if (line.indexOf("This continues an earlier task") === 0) {
-    var at = e.request.indexOf("The owner's reply: ");
-    line = at >= 0 ? "Follow-up: " + e.request.slice(at + 19).split(NL)[0] : "Follow-up";
-  }
-  return line.length > 90 ? line.slice(0, 89) + "…" : line;
-}
 // One word and a tone for where a task ended up.
 function result(e) {
   var v = e.verdict;
@@ -459,7 +451,8 @@ function result(e) {
   if (v === "reverted") return ["reverted", "bad"];
   if (e.status === "shipped") return ["open", "wait"];
   if (e.status === "running") return ["working", "wait"];
-  if (e.status === "answered") return ["asked", "quiet"];
+  // A reply that ends in a question is one for you; any other is an answer.
+  if (e.status === "answered") return [(e.summary || "").trim().slice(-1) === "?" ? "asked" : "answered", "quiet"];
   if (e.status === "failed") return ["failed", "bad"];
   return ["gave up", "quiet"];
 }
@@ -527,12 +520,15 @@ async function loadTasks() {
 function asked(e) {
   var r = e.request || "";
   if (e.kind === "graduation") return "Propose the proved notes for CLAUDE.md";
-  var at = r.indexOf("The owner's reply: ");
+  // The last reply: an earlier task quoted above it may carry replies of its own.
+  var at = r.lastIndexOf("The owner's reply: ");
   if (r.indexOf("This continues an earlier task") === 0 && at >= 0) {
-    var rest = r.slice(at + 19), cut = rest.indexOf(NL + NL);
-    return cut > 0 ? rest.slice(0, cut) : rest;
+    r = r.slice(at + 19);
+    // ox's own advice is the last paragraph.
+    var cut = r.lastIndexOf(NL + NL);
+    if (cut > 0) r = r.slice(0, cut);
   }
-  var gh = r.indexOf("The owner's comment: ");
+  var gh = r.lastIndexOf("The owner's comment: ");
   if (r.indexOf("On GitHub ") === 0 && gh >= 0) return r.slice(gh + 21);
   return r;
 }
@@ -631,7 +627,7 @@ function turnHtml(t) {
       : e.error ? "That didn't work: " + e.error : clean(e.summary) || "Done.";
     parts.push('<div class="who"><svg aria-hidden="true"><use href="#logo"/></svg><div class="msg' + (e.error ? " err" : "") + '" data-said>' + esc(said) + "</div></div>");
     if (e.prUrl) parts.push('<a class="prchip" href="' + esc(e.prUrl) + '" target="_blank" rel="noreferrer"><svg aria-hidden="true"><use href="#i-pr"/></svg>' + esc(e.repo) + "#" + e.prNumber + ' <span class="go">›</span></a>');
-    var grade = { good: "Merged as is", warn: "Merged after your edits", bad: r[0] === "failed" ? "Failed" : "Closed without merging", wait: "Waiting for you to merge or close it", quiet: r[0] === "asked" ? "Asked instead of guessing" : "No pull request" }[r[1]];
+    var grade = { good: "Merged as is", warn: "Merged after your edits", bad: r[0] === "failed" ? "Failed" : "Closed without merging", wait: "Waiting for you to merge or close it", quiet: r[0] === "asked" ? "Asked instead of guessing" : r[0] === "answered" ? "Answered, nothing to change" : "No pull request" }[r[1]];
     parts.push('<div class="grade v ' + r[1] + '">' + esc(grade) + "</div>");
   }
   return '<div class="turn" data-turn="' + esc(e.id) + '" data-status="' + e.status + '">' + parts.join("") + "</div>";
@@ -846,7 +842,7 @@ async function drawCurve(quiet) {
     '<div class="tiles">' +
       '<div class="tile"><span>Merged, of graded</span><b class="cond" data-to="' + (last && last.mergeRate != null ? Math.round(last.mergeRate * 100) : "") + '" data-f="pct">' + pct(last ? last.mergeRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.mergeRate) + " in the first graded week" : "this week") + "</small></div>" +
       '<div class="tile"><span>Merged untouched</span><b class="cond" data-to="' + (last && last.cleanRate != null ? Math.round(last.cleanRate * 100) : "") + '" data-f="pct">' + pct(last ? last.cleanRate : null) + "</b><small>" + (first && last && first !== last ? "was " + pct(first.cleanRate) : "the stricter measure") + "</small></div>" +
-      '<div class="tile"><span>Tasks</span><b class="cond" data-to="' + o.stats.total + '" data-f="n">' + o.stats.total + "</b><small>" + o.stats.shipped + " pull requests, " + o.stats.asked + " questions</small></div>" +
+      '<div class="tile"><span>Tasks</span><b class="cond" data-to="' + o.stats.total + '" data-f="n">' + o.stats.total + "</b><small>" + o.stats.shipped + " pull requests, " + o.stats.asked + " answers</small></div>" +
       '<div class="tile"><span>Spent in all</span><b class="cond" data-to="' + o.stats.costUsd + '" data-f="money">' + money(o.stats.costUsd) + "</b><small>" + money(o.stats.spentToday) + " today of " + money(o.stats.dailyBudget) + "</small></div>" +
     "</div>" +
     '<div class="h3">Graded each week <small>' + (graded.length ? graded.length + " weeks" : "nothing graded yet") + "</small></div>" +
