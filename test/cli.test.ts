@@ -40,3 +40,8 @@ test("refuses what it can't do, saying what would work", async () => {
   await expect(cli(["task", "secret", "x"])).rejects.toThrow('doesn\'t work in "secret"');
   await expect(cli(["task", "dply"])).rejects.toThrow("No task given");
 });
+
+test("says which version it is", async () => {
+  await cli(["--version"]);
+  expect(logged[0]).toMatch(/^\d+\.\d+\.\d+$/);
+});

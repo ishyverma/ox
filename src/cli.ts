@@ -5,6 +5,7 @@
  * the dashboard. The quickest way to see ox work, and to show someone else.
  */
 import "./env.js";
+import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
@@ -32,7 +33,7 @@ const HELP = `ox — a coding agent that remembers what it learned
   ox sweep                     ask GitHub what happened to open pull requests
   ox graduate <repo>           propose proved notes for the repo's CLAUDE.md
   ox stats [repo]              tasks, merge rate, spend
-
+  ox version                   which ox this is
 Settings come from .env in this folder, or the environment; see .env.example.`;
 
 const app = new GitHubApp();
@@ -61,6 +62,11 @@ export async function cli(argv: readonly string[]): Promise<void> {
   const [command, ...args] = argv;
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(HELP);
+    return;
+  }
+  if (command === "version" || command === "--version" || command === "-v") {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+    console.log(version);
     return;
   }
   if (command === "serve") {
