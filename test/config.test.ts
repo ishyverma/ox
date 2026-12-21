@@ -61,3 +61,8 @@ test("Telegram is optional, but never half-configured", () => {
   expect(() => loadConfig({ ...noBot, TELEGRAM_BOT_TOKEN: "123:abc" })).toThrow("would answer anyone");
   expect(() => loadConfig({ ...noBot, TELEGRAM_OWNER_ID: "4242" })).toThrow("TELEGRAM_BOT_TOKEN isn't");
 });
+
+test("a default repository left blank in .env counts as unset", () => {
+  expect(loadConfig({ ...base, OX_DEFAULT_REPO: "" }).defaultRepo).toBe("dply");
+  expect(loadConfig({ ...base, OX_DEFAULT_REPO: "  ", OX_REPOS: "me/a, me/b" }).defaultRepo).toBeUndefined();
+});

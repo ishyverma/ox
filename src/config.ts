@@ -234,7 +234,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const githubToken = env.GITHUB_TOKEN?.trim() ?? "";
   const repos = parseRepos(env.OX_REPOS?.trim() ?? "");
 
-  const defaultRaw = env.OX_DEFAULT_REPO?.trim().toLowerCase();
+  // "OX_DEFAULT_REPO=" left blank in .env means unset, like every other setting.
+  const defaultRaw = env.OX_DEFAULT_REPO?.trim().toLowerCase() || undefined;
   if (defaultRaw !== undefined && !repos[defaultRaw]) {
     throw new ConfigError(
       `OX_DEFAULT_REPO "${defaultRaw}" isn't one of the repositories in OX_REPOS.`,
