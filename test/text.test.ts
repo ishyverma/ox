@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GitHubChannel } from "../src/channels/github.js";
 import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
-import { describeTool, firstSentence, onIt, plain } from "../src/text.js";
+import { describeTool, firstSentence, onIt, plain, took } from "../src/text.js";
 
 describe("plain", () => {
   it("drops markdown a chat app would show as symbols", () => {
@@ -63,5 +63,15 @@ describe("conversations", () => {
     expect(episodes.latestInChat("telegram", "1")?.id).toBe(second.id);
     episodes.setSession(second.id, "sess-1");
     expect(episodes.get(second.id)?.sessionId).toBe("sess-1");
+  });
+});
+
+describe("took", () => {
+  it("reads like a person would say it", () => {
+    expect(took(200)).toBe("1s");
+    expect(took(45_000)).toBe("45s");
+    expect(took(180_000)).toBe("3m");
+    expect(took(200_000)).toBe("3m 20s");
+    expect(took(3_840_000)).toBe("1h 4m");
   });
 });
