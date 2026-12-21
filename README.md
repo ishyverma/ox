@@ -79,7 +79,7 @@ light — no container, nothing to secure — and it costs something real:
 [ARCHITECTURE.md](ARCHITECTURE.md) has the design, the trade-offs, and what was
 deliberately left out. [`site/`](site/index.html) is the project's landing page:
 plain static files, live at [ox-agent.vercel.app](https://ox-agent.vercel.app).
-To publish a change, run `vercel deploy --prod` in `site/`.
+Every push to `main` publishes it.
 
 ## Setting it up for real
 
