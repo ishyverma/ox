@@ -290,9 +290,15 @@ that it could.
   to leak into, and the model never sees it: tools call GitHub, the model only
   sees their results.
 - **Never the default branch, never a merge.** Review is the safety model.
-- **The model cannot run anything.** Its tools read, stage and propose; none
+- **The `api` engine cannot run anything.** Its tools read, stage and propose; none
   executes code. A prompt injection in a repository file can at worst produce a
   bad pull request, which review exists to catch.
+- **The `claude-code` engine can.** It runs commands on your machine with no
+  sandbox, so a malicious repository is a real risk there, not just a bad pull
+  request. Use it only on code you trust.
+- **The dashboard answers only to localhost.** It binds to 127.0.0.1 and also
+  checks the `Host` header, so a web page that points its own domain at your
+  machine can't read it.
 - **Credentials are never written to memory**, which is replayed verbatim into
   every future task.
 - **Chat is not a secure channel.** Task text and PR links pass through it.
