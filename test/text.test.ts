@@ -38,11 +38,11 @@ describe("onIt", () => {
 
 describe("GitHub trigger", () => {
   it("answers /ox, not @ox, and never its own comments", () => {
-    expect(GitHubChannel.request("/ox fix the flaky test")).toBe("fix the flaky test");
-    expect(GitHubChannel.request("Thanks!\n\n/ox: add a test")).toBe("add a test");
-    expect(GitHubChannel.request("@ox fix it")).toBeUndefined();
-    expect(GitHubChannel.request("see /oxide")).toBeUndefined();
-    expect(GitHubChannel.request("Done in 3m\n\n<!-- ox -->\n/ox")).toBeUndefined();
+    expect(GitHubChannel.asked("/ox fix the flaky test")).toBe("fix the flaky test");
+    expect(GitHubChannel.asked("Thanks!\n\n/ox: add a test")).toBe("add a test");
+    expect(GitHubChannel.asked("@ox fix it")).toBeUndefined();
+    expect(GitHubChannel.asked("see /oxide")).toBeUndefined();
+    expect(GitHubChannel.asked("Done in 3m\n\n<!-- ox -->\n/ox")).toBeUndefined();
   });
 });
 
