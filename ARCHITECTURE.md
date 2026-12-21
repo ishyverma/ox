@@ -263,7 +263,7 @@ that it could.
   safely; the real limit is spend, not CPU.
 - **More chat surfaces** — each is a `Channel`: connect, listen, send, show
   busy. Telegram, Discord, Slack and WhatsApp exist, each one file, with nothing
-  downstream changing; GitHub comments would be one more. Owner filtering lives inside each
+  downstream changing. GitHub comments are a fifth. Owner filtering lives inside each
   channel, because "who is the owner" is answered in each platform's own ids.
 - **Two machines** — the point at which SQLite becomes Postgres and the worker
   pool becomes worker processes. Not before.
@@ -307,7 +307,7 @@ that it could.
 
 - Merging, deploying, or anything past the pull request.
 - Multi-user, accounts, a hosted service. The dashboard is local and read-only.
-- A sandbox (§2), and so running tests.
+- A sandbox (§2).
 - Automatic graduation (§5).
 - Parallel agents on one task. Capy's fan-out is a different problem; ox runs one
   agent per task and gets concurrency from running several tasks.
@@ -322,11 +322,12 @@ migrations; ranked recall; the sweeper that grades pull requests and retires
 wrong notes; corrections shown to the next task; graduation into `CLAUDE.md`;
 the learning curve; per-token cost and a daily cap; the dashboard, and a demo of
 it that needs no credentials; replies that continue a task, and that update the
-task's pull request while it is still open. 84 tests.
+task's pull request while it is still open; the `claude-code` engine; signing in
+with GitHub; and `/ox` comments, with one conversation per pull request.
 
 Not yet built: the held-out eval (§5), revert detection, and a queue that
 survives a restart.
 
-**No task has yet run end to end against a real repository**, which is the only
-milestone that matters. Everything above is verified by tests and by the demo
-dashboard, not by a merged pull request.
+Tasks have run end to end, from a Telegram message and from a GitHub comment to a
+pull request on a real repository. What is still unproven is the learning: it
+needs many graded pull requests, and there have been few.
