@@ -11,8 +11,8 @@ Runs on your machine. One Node process, one SQLite file, one dependency.
 
 ```
 you:  dply: the cron error says "1 parts" when it should say "1 part"
-ox:   Reading src/cron.ts…
-ox:   https://github.com/you/dply/pull/41
+ox:   On it.
+ox:   The cron error now says "1 part". https://github.com/you/dply/pull/41
 ```
 
 This is an early project. Tasks sent from Telegram and from GitHub comments have
@@ -176,7 +176,8 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
   argues for using it.
 - **Reads your repository's own instructions first** — `CLAUDE.md`, `AGENTS.md`,
   `CONTRIBUTING.md` — and treats them as binding over anything it remembers.
-- **Cannot run your tests.** It says so in every pull request.
+- **Runs your tests only through Claude Code.** With only an API key it can't, and
+  every pull request it opens that way says so.
 - **Stops spending at your daily budget**, checked before a task starts, so the
   task that would cross the line never begins.
 - **Answers one person per chat app**, in direct messages only.
@@ -197,7 +198,7 @@ ask for a change to what it did. `/repos` · `/status` · `/memory` · `/graduat
 
 ```sh
 pnpm check    # types
-pnpm test     # 84 tests: memory, learning, graduation, cost, channels, CLI
+pnpm test     # memory, learning, graduation, cost, channels, dashboard, CLI
 ```
 
 The agent's prompt is [src/prompt.ts](src/prompt.ts). That is the product;
