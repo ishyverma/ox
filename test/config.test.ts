@@ -66,3 +66,10 @@ test("a default repository left blank in .env counts as unset", () => {
   expect(loadConfig({ ...base, OX_DEFAULT_REPO: "" }).defaultRepo).toBe("dply");
   expect(loadConfig({ ...base, OX_DEFAULT_REPO: "  ", OX_REPOS: "me/a, me/b" }).defaultRepo).toBeUndefined();
 });
+
+test("concurrency reads like the other numbers: blank is the default, nonsense is refused", () => {
+  expect(loadConfig({ ...base, OX_CONCURRENCY: "" }).concurrency).toBe(2);
+  expect(loadConfig({ ...base, OX_CONCURRENCY: "4" }).concurrency).toBe(4);
+  expect(() => loadConfig({ ...base, OX_CONCURRENCY: "0" })).toThrow("isn't a whole number from 1 to 10");
+  expect(() => loadConfig({ ...base, OX_CONCURRENCY: "11" })).toThrow("isn't a whole number from 1 to 10");
+});

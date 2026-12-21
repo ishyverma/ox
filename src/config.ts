@@ -246,11 +246,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const only = Object.keys(repos).length === 1 ? Object.keys(repos)[0] : undefined;
   const defaultRepo = defaultRaw ?? only;
 
-  const concurrencyRaw = env.OX_CONCURRENCY?.trim() ?? "2";
-  const concurrency = Number(concurrencyRaw);
-  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) {
-    throw new ConfigError(`OX_CONCURRENCY "${concurrencyRaw}" isn't a number of tasks.`, "Use a whole number from 1 to 10.");
-  }
 
   return {
     ...(telegram === undefined ? {} : { telegram }),
@@ -260,7 +255,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     githubToken,
     repos,
     ...(defaultRepo === undefined ? {} : { defaultRepo }),
-    concurrency,
+    concurrency: whole(env, "OX_CONCURRENCY", 2, 1, 10),
     engine: readEngine(env),
     githubComments: (env.OX_GITHUB_COMMENTS?.trim().toLowerCase() ?? "on") !== "off",
     workDir: env.OX_WORKDIR?.trim() || join(homedir(), ".ox", "work"),
