@@ -455,7 +455,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     <a class="island-logo" href="#" rel="home" aria-label="ox, home"><svg aria-hidden="true"><use href="#logo"/></svg></a>
     <span class="island-text"><b>ox</b><small id="where">Text a bug, get a pull request</small></span>
     <span class="island-links">
-      <a href="#how">How</a><a href="#memory">Memory</a><a href="#apps">Apps</a><a href="#run">Run</a>
+      <a href="#how">How</a><a href="#memory">Memory</a><a href="#apps">Apps</a><a href="#run">Start</a>
     </span>
     <a class="island-gh" href="https://github.com/ishyverma/ox" aria-label="ox on GitHub"><svg aria-hidden="true"><use href="#i-github"/></svg></a>
   </nav>
@@ -662,11 +662,12 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
   <div class="wrap run">
     <div>
       <header class="in-view" style="margin-bottom:0">
-        <h2 id="run-h">Look before you set up</h2>
-        <p>The demo needs no keys. It fills a separate database with invented history and opens the dashboard on your laptop.</p>
+        <h2 id="run-h">Start in three commands</h2>
+        <p>ox runs on your laptop, and so does its dashboard. The last command opens the GitHub sign-in, then the dashboard at localhost:4319. You need Node 22, pnpm and Claude Code.</p>
       </header>
       <ul class="facts">
         <li><b>Your accounts.</b> Claude Code signed in on your laptop, or an Anthropic API key. For GitHub, sign in and choose the repositories; there is no token to copy.</li>
+        <li><b>Your first task.</b> Write /ox and what you want in a comment on any issue or pull request. Telegram and the other apps are optional; add them in .env later.</li>
         <li><b>A daily budget.</b> With an API key, ox stops taking new work once it has spent it. Five dollars unless you change it.</li>
         <li><b>It checks its work.</b> Through Claude Code, ox can run your tests before it opens a pull request. There is no sandbox: commands run on your laptop. With only an API key it can't run them, and says so.</li>
         <li><b>It never merges.</b> That part stays yours.</li>
@@ -677,11 +678,10 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
       <div class="crt">
 <pre id="cmds"><span class="p">~</span> <span class="k">git clone</span> https://github.com/ishyverma/ox && <span class="k">cd</span> ox
 <span class="p">~/ox</span> <span class="k">pnpm</span> install && <span class="k">pnpm</span> build
-<span class="p">~/ox</span> <span class="k">node</span> dist/cli.js demo   <span class="c"># opens localhost:4319</span>
+<span class="p">~/ox</span> <span class="k">node</span> dist/cli.js serve<span class="caret" aria-hidden="true"></span>
 
-<span class="c"># then, for real work</span>
-<span class="p">~/ox</span> <span class="k">cp</span> .env.example .env     <span class="c"># add your chat app</span>
-<span class="p">~/ox</span> <span class="k">node</span> dist/cli.js serve<span class="caret" aria-hidden="true"></span></pre>
+<span class="c"># only looking? the dashboard with made-up data:</span>
+<span class="c"># node dist/cli.js demo</span></pre>
       </div>
     </div>
   </div>

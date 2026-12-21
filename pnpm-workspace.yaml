@@ -1,2 +1,5 @@
 minimumReleaseAgeExclude:
   - '@anthropic-ai/sdk@1.23.0'
+# esbuild (used by the tests) ships ready to run. Left undecided, its build script makes `pnpm install` fail.
+allowBuilds:
+  esbuild: false

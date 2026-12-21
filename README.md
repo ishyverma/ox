@@ -71,10 +71,10 @@ terminal ┘     │                         │
                └─ sweeper: asks GitHub what happened, grades the memory
 ```
 
-There is **no sandbox.** The agent reads through the GitHub API and proposes
-whole files; the commit is built from blobs and pushed as a branch. That keeps ox
-light — no container, nothing to secure — and it costs something real:
-**ox cannot run your tests.** Every pull request it opens says so in its body.
+There is **no sandbox.** Through Claude Code, ox works in its own copy of the
+repository on your machine and can run its tests there. With only an API key it
+reads through the GitHub API and proposes whole files, so it **cannot run your
+tests**, and every pull request it opens that way says so.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) has the design, the trade-offs, and what was
 deliberately left out. [`site/`](site/index.html) is the project's landing page:
@@ -88,9 +88,12 @@ signed in or an Anthropic API key, a GitHub account, and optionally a chat app.
 
 ```sh
 pnpm install && pnpm build
-cp .env.example .env      # then fill it in
-node dist/cli.js serve    # chat bot(s), dashboard and sweeper
+node dist/cli.js serve    # opens the GitHub sign-in, then your dashboard
 ```
+
+That is enough to write `/ox …` in a comment on GitHub. The dashboard is on
+<http://localhost:4319>, on your machine only. To message ox from a chat app,
+`cp .env.example .env`, fill in that app's lines and start ox again.
 
 **Claude:** with no `ANTHROPIC_API_KEY`, ox hands each task to the `claude` command
 on this machine, signed in however you use it. It works in its own copy of the

@@ -4,6 +4,7 @@
  * read the memory, see what a task would be told, grade finished work, open
  * the dashboard. The quickest way to see ox work, and to show someone else.
  */
+import "./env.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { ConfigError, loadConfig, type Config } from "./config.js";
 import { usd } from "./cost.js";
@@ -32,7 +33,7 @@ const HELP = `ox — a coding agent that remembers what it learned
   ox graduate <repo>           propose proved notes for the repo's CLAUDE.md
   ox stats [repo]              tasks, merge rate, spend
 
-Settings come from the environment; see .env.example.`;
+Settings come from .env in this folder, or the environment; see .env.example.`;
 
 const app = new GitHubApp();
 
