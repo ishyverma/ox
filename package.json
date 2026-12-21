@@ -6,7 +6,7 @@
   "description": "Message a coding agent on Telegram; get a pull request back. Runs on your own keys.",
   "license": "Apache-2.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "bin": {
     "ox": "./dist/cli.js"

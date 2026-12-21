@@ -83,7 +83,7 @@ Every push to `main` publishes it.
 
 ## Setting it up for real
 
-Node 22 or later (24 recommended: SQLite and WebSocket are built in), Claude Code
+Node 22.13 or later (24 recommended: SQLite and WebSocket are built in), Claude Code
 signed in or an Anthropic API key, a GitHub account, and optionally a chat app.
 
 ```sh
