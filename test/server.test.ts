@@ -5,7 +5,7 @@ import { openDb } from "../src/memory/db.js";
 import { Episodes } from "../src/memory/episodes.js";
 import { MemoryStore } from "../src/memory/store.js";
 import type { Services } from "../src/run.js";
-import { isLocal, serve } from "../src/server.js";
+import { isLocal, portTrouble, serve } from "../src/server.js";
 
 /** A port nothing is using. */
 const freePort = () =>
@@ -59,4 +59,9 @@ test("answers only requests addressed to this machine", () => {
   for (const host of ["localhost:4319", "127.0.0.1:4319", "[::1]:4319", "LOCALHOST"]) expect(isLocal(host)).toBe(true);
   // A page whose domain was pointed at 127.0.0.1 still says its own name here.
   for (const host of ["evil.example:4319", "localhost.evil.example", "127.0.0.1.evil.example:4319", "", undefined]) expect(isLocal(host)).toBe(false);
+});
+
+test("says what to do when the port is taken", () => {
+  expect(portTrouble(Object.assign(new Error("listen EADDRINUSE"), { code: "EADDRINUSE" }), 4319)).toContain("set OX_PORT");
+  expect(portTrouble(new Error("no permission"), 4319)).toContain("no permission");
 });

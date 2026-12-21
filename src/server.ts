@@ -22,9 +22,21 @@ export function isLocal(host: string | undefined): boolean {
   return /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host ?? "");
 }
 
+/** Why the dashboard couldn't start, and what to do about it. */
+export function portTrouble(error: NodeJS.ErrnoException, port: number): string {
+  if (error.code === "EADDRINUSE") {
+    return `Port ${port} is already in use, probably by another ox.\nStop that one, or set OX_PORT to a different port.`;
+  }
+  return `The dashboard couldn't start: ${error.message}`;
+}
+
 export function serve(services: Services, port: number, options: { demo?: boolean } = {}): () => void {
   const server = createServer((request, response) => {
     void route(services, request, response, options.demo === true).catch(() => send(response, 500, { error: "something broke" }));
+  });
+  server.on("error", (error: NodeJS.ErrnoException) => {
+    console.error(portTrouble(error, port));
+    process.exit(1);
   });
   // Localhost only. Deliberate: see the note at the top of this file.
   server.listen(port, "127.0.0.1");
