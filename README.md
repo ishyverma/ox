@@ -83,8 +83,8 @@ To publish a change, run `vercel deploy --prod` in `site/`.
 
 ## Setting it up for real
 
-Node 22 or later (24 recommended: SQLite and WebSocket are built in), a GitHub
-token, Anthropic API credentials, and optionally a chat app.
+Node 22 or later (24 recommended: SQLite and WebSocket are built in), Claude Code
+signed in or an Anthropic API key, a GitHub account, and optionally a chat app.
 
 ```sh
 pnpm install && pnpm build
@@ -92,10 +92,15 @@ cp .env.example .env      # then fill it in
 node dist/cli.js serve    # chat bot(s), dashboard and sweeper
 ```
 
-**Anthropic credentials:** `ant auth login`, or set `ANTHROPIC_API_KEY`. A Claude
-**Pro** subscription does not include API credits and cannot pay for this. Max,
-Ultra and Team include monthly API credits you can link to a Console
-organisation, or you can buy credits directly.
+**Claude:** with no `ANTHROPIC_API_KEY`, ox hands each task to the `claude` command
+on this machine, signed in however you use it. It works in its own copy of the
+repository and can run its tests; there is no sandbox, so those commands run on
+your laptop. With `ANTHROPIC_API_KEY` set, ox calls the API itself, within
+`OX_DAILY_BUDGET`, and can't run tests. `OX_ENGINE` picks one explicitly.
+
+**GitHub:** `ox serve` opens a page where you sign in and choose repositories. It
+makes a private GitHub App that is yours, so ox works as its own bot. Or use a
+token instead:
 
 **GitHub token:** fine-grained, **Contents: Read and write** and **Pull requests:
 Read and write**, limited to the repositories you list. Nothing else.

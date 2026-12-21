@@ -16,8 +16,8 @@
 <meta property="og:image" content="https://ox-agent.vercel.app/brand/ox-avatar.png">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="rig.css?v=6" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="rig.css?v=6"></noscript>
+<link rel="stylesheet" href="rig.css?v=7" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="rig.css?v=7"></noscript>
 <style>
 @font-face { font-family: "Figtree"; font-style: normal; font-weight: 300 900; font-display: swap; src: url("fonts/figtree.woff2") format("woff2"); }
 :root {
@@ -484,7 +484,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
     <code id="clone">git clone github.com/ishyverma/ox</code>
     <button type="button" class="btn solid" id="clone-copy">Copy</button>
   </form>
-  <p class="small-print"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.6V3a1 1 0 0 1 1-1h5.6l5.7 5.7a1 1 0 0 1 0 1.4l-5.2 5.2a1 1 0 0 1-1.4 0z" fill="#8d8d93"/><circle cx="5.2" cy="5.2" r="1.3" fill="#0a0a0b"/></svg>Free and open source. You bring an Anthropic key; it stops at five dollars a day.</p>
+  <p class="small-print"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8.6V3a1 1 0 0 1 1-1h5.6l5.7 5.7a1 1 0 0 1 0 1.4l-5.2 5.2a1 1 0 0 1-1.4 0z" fill="#8d8d93"/><circle cx="5.2" cy="5.2" r="1.3" fill="#0a0a0b"/></svg>Free and open source. It works through your own Claude Code, or an Anthropic API key.</p>
 </section>
 <canvas class="rule" data-dither="rise" aria-hidden="true"></canvas>
 
@@ -492,14 +492,14 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
   <div class="wrap">
     <header class="in-view">
       <h2 id="how-h">One message, five steps</h2>
-      <p>No container and no clone. ox reads and writes through GitHub's API, so all that runs on your laptop is the conversation.</p>
+      <p>Everything runs on your laptop, in ox's own copy of your repository. GitHub only sees the finished pull request.</p>
     </header>
     <div class="flow">
       <ol class="steps" id="steps">
         <li><button type="button" data-glyph="message" data-status="Got it: “the cron error says 1 parts”" aria-current="true"><b>You send it a message</b><span>From your phone, in the chat app you already use. Name the repository first if you have more than one.</span></button></li>
         <li><button type="button" data-glyph="memory" data-status="Recalling 4 notes about dply"><b>It remembers what it learned</b><span>Before it starts, ox picks the notes that apply: how to run the tests, where things live, rules you gave it, mistakes it made before.</span></button></li>
         <li><button type="button" data-glyph="read" data-status="Reading src/cron.ts"><b>It reads the code</b><span>Lists the files, searches, reads what it needs. If the task is unclear, it asks you instead of guessing.</span></button></li>
-        <li><button type="button" data-glyph="change" data-status="Opening dply#141"><b>It opens a pull request</b><span>One commit with the change, and a note that it couldn't run your tests. Reply to it and ox adds to the same pull request.</span></button></li>
+        <li><button type="button" data-glyph="change" data-status="Opening dply#141"><b>It opens a pull request</b><span>One commit with the change, and what it ran to check it. Reply to it and ox adds to the same pull request.</span></button></li>
         <li><button type="button" data-glyph="learn" data-status="Merged. 4 notes get credit"><b>You merge it, and it learns</b><span>Merge, fix or close. ox checks every fifteen minutes, and what you did decides which of its notes it keeps.</span></button></li>
       </ol>
       <div class="board rig iso" data-theme="dark">
@@ -585,7 +585,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
           </div>
           <code class="env" data-says>OX_DAILY_BUDGET=5</code>
         </div>
-        <p class="copy"><b>A daily budget.</b> Drag it. At the limit, ox stops taking work until tomorrow.</p>
+        <p class="copy"><b>A daily budget.</b> Drag it. With an API key, ox stops at the limit until tomorrow.</p>
       </article>
 
       <article class="tile" data-bento="pr">
@@ -631,7 +631,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
             </div>
             <div class="gh-c bot">
               <span class="gh-av" aria-hidden="true"><svg><use href="#logo"/></svg></span>
-              <div class="gh-body"><p class="gh-who">ox-agent<span class="tag">bot</span> <span>commented</span></p><p class="gh-text" data-gh>Working on it · 4s</p><a class="gh-pr" data-ghpr href="#small" tabindex="-1">#19 Fix the docs link</a></div>
+              <div class="gh-body"><p class="gh-who">ox-agent<span class="tag">bot</span> <span>commented</span></p><p class="gh-text" data-gh>…</p><a class="gh-pr" data-ghpr href="#small" tabindex="-1">#19 Fix the docs link</a></div>
             </div>
           </div>
         </div>
@@ -666,9 +666,9 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
         <p>The demo needs no keys. It fills a separate database with invented history and opens the dashboard on your laptop.</p>
       </header>
       <ul class="facts">
-        <li><b>Your keys.</b> An Anthropic API key and a GitHub token for the repositories you list. A Claude Pro plan doesn't include API credits.</li>
-        <li><b>A daily budget.</b> ox stops taking new work once it has spent it. Five dollars unless you change it.</li>
-        <li><b>It can't run your tests.</b> There is no sandbox, and every pull request says so.</li>
+        <li><b>Your accounts.</b> Claude Code signed in on your laptop, or an Anthropic API key. For GitHub, sign in and choose the repositories; there is no token to copy.</li>
+        <li><b>A daily budget.</b> With an API key, ox stops taking new work once it has spent it. Five dollars unless you change it.</li>
+        <li><b>It checks its work.</b> Through Claude Code, ox can run your tests before it opens a pull request. There is no sandbox: commands run on your laptop. With only an API key it can't run them, and says so.</li>
         <li><b>It never merges.</b> That part stays yours.</li>
       </ul>
     </div>
@@ -680,7 +680,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 <span class="p">~/ox</span> <span class="k">node</span> dist/cli.js demo   <span class="c"># opens localhost:4319</span>
 
 <span class="c"># then, for real work</span>
-<span class="p">~/ox</span> <span class="k">cp</span> .env.example .env     <span class="c"># add your keys</span>
+<span class="p">~/ox</span> <span class="k">cp</span> .env.example .env     <span class="c"># add your chat app</span>
 <span class="p">~/ox</span> <span class="k">node</span> dist/cli.js serve<span class="caret" aria-hidden="true"></span></pre>
       </div>
     </div>
@@ -701,7 +701,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 </main>
 
 <script type="importmap">{ "imports": { "torph": "./vendor/torph/index.mjs", "torph/plugins/blur": "./vendor/torph/plugins/blur.mjs" } }</script>
-<script src="fx.js?v=6" defer></script>
+<script src="fx.js?v=7" defer></script>
 <script>
 // Runs once the deferred scripts have; the heavy ones (the terminal's shader,
 // the footer's physics) load only when their section comes near.
@@ -709,7 +709,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function load(src) {
     return new Promise(function (done, fail) {
       // ?v= changes when the files do, so no browser keeps an old copy.
-      var el = document.createElement("script"); el.src = src + "?v=6"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
+      var el = document.createElement("script"); el.src = src + "?v=7"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
     });
   }
   function near(el, srcs, then) {

@@ -448,7 +448,7 @@
       var play = function () {
         timers.forEach(clearTimeout); timers = [];
         react.classList.remove("on"); bot.classList.remove("on"); link.classList.remove("on");
-        say.textContent = "Working on it · 4s";
+        say.textContent = "…";
         at(400, function () { react.classList.add("on"); });
         at(1100, function () { bot.classList.add("on"); });
         at(2300, function () { swap("Reading README.md · 21s"); });
