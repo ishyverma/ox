@@ -10,3 +10,5 @@ ox-demo.db
 ox-demo.db-wal
 ox-demo.db-shm
 .taste-skill/
+.vercel
+.DS_Store
