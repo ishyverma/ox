@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseMessage, slugOf, titleOf } from "../src/parse.js";
+import { parseMessage, titleOf } from "../src/parse.js";
 import { split } from "../src/channels/channel.js";
 
 const repos = ["dply", "ox"];
@@ -24,11 +24,9 @@ test("reads ! as a command too, because Slack keeps / for itself", () => {
   expect(parseMessage("!graduate dply", repos)).toEqual({ kind: "command", command: "graduate", text: "dply" });
 });
 
-test("makes a title and a slug from a task", () => {
+test("makes a title from a task", () => {
   expect(titleOf("fix the test\nand tidy up")).toBe("fix the test");
   expect(titleOf("x".repeat(100))).toHaveLength(80);
-  expect(slugOf("Fix the flaky test!")).toBe("fix-the-flaky-test");
-  expect(slugOf("!!!")).toBe("task");
 });
 
 test("splits long replies on line breaks so code survives the cut", () => {

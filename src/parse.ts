@@ -37,15 +37,3 @@ export function titleOf(text: string): string {
   const line = text.split("\n").map((part) => part.trim()).find(Boolean) ?? "task";
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
-
-/** Turns a task into a branch-safe slug, used only for the fallback title. */
-export function slugOf(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40)
-      .replace(/-+$/, "") || "task"
-  );
-}
