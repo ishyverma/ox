@@ -824,10 +824,7 @@ document.addEventListener("DOMContentLoaded", function () {
 let lib;
 const torph = () => (lib ??= Promise.all([import("torph"), import("torph/plugins/blur")]));
 // Ready before the first word has to change; loading it mid-scroll would drop frames.
-addEventListener("DOMContentLoaded", () => {
-  window.oxLater?.(torph);
-  window.oxLater?.(async () => { say ??= await morpher(where); });
-});
+addEventListener("DOMContentLoaded", () => window.oxLater?.(torph));
 const morpher = async (element) => {
   const [{ TextMorph }, { blur }] = await torph();
   const morph = new TextMorph({ element, plugins: [blur()] });
@@ -853,24 +850,42 @@ document.querySelectorAll(".hl[data-swap]").forEach((hl) => {
   });
 });
 
-// The island says where you are on the page.
+// The island says where you are on the page. One plain fade at a time: a fast
+// scroll passes many sections, and only the one you stay in is worth showing.
 const where = document.getElementById("where");
-let say;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const names = new Map();
 document.querySelectorAll("main section").forEach((sec) => {
   const h = sec.querySelector("h1, h2");
   if (h) names.set(sec, h.id === "title" ? "Text a bug, get a pull request" : h.textContent.trim());
 });
-const seen = new IntersectionObserver((entries) => {
-  entries.forEach(async (e) => {
-    if (!e.isIntersecting) return;
-    const text = names.get(e.target);
-    if (!text || text === where.textContent) return;
-    say ??= await morpher(where);
-    say.update(text);
-  });
-}, { rootMargin: "-45% 0px -50% 0px" });
-names.forEach((_, sec) => seen.observe(sec));
+let want = where.textContent, fading = false, timer = 0, before;
+const fade = (frames, duration, easing) => where.animate(frames, { duration, easing, fill: "forwards" }).finished;
+async function show() {
+  if (fading || want === where.textContent) return;
+  if (calm.matches) { where.textContent = want; return; }
+  fading = true;
+  try {
+    const out = await fade([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px)" }], 110, "ease-out");
+    // Whatever is wanted by now, not what was when the fade began.
+    where.textContent = want;
+    const back = await fade([{ opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], 200, "cubic-bezier(0.23, 1, 0.32, 1)");
+    out.cancel(); back.cancel();
+  } finally { fading = false; }
+  show();
+}
+function look() {
+  timer = 0;
+  const line = innerHeight * 0.47;
+  let here;
+  for (const sec of names.keys()) if (sec.getBoundingClientRect().top <= line) here = sec;
+  // Two looks in a row at the same section: you're reading it, not passing it.
+  if (here && here === before) { want = names.get(here); show(); return; }
+  before = here;
+  timer = setTimeout(look, 120);
+}
+addEventListener("scroll", () => { timer ||= setTimeout(look, 120); }, { passive: true });
+look();
 </script>
 </body>
 </html>
