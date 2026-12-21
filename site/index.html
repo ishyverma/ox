@@ -16,8 +16,8 @@
 <meta property="og:image" content="https://ox-agent.vercel.app/brand/ox-avatar.png">
 <meta name="twitter:card" content="summary">
 <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="rig.css?v=7" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="rig.css?v=7"></noscript>
+<link rel="stylesheet" href="rig.css?v=8" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="rig.css?v=8"></noscript>
 <style>
 @font-face { font-family: "Figtree"; font-style: normal; font-weight: 300 900; font-display: swap; src: url("fonts/figtree.woff2") format("woff2"); }
 :root {
@@ -701,7 +701,7 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
 </main>
 
 <script type="importmap">{ "imports": { "torph": "./vendor/torph/index.mjs", "torph/plugins/blur": "./vendor/torph/plugins/blur.mjs" } }</script>
-<script src="fx.js?v=7" defer></script>
+<script src="fx.js?v=8" defer></script>
 <script>
 // Runs once the deferred scripts have; the heavy ones (the terminal's shader,
 // the footer's physics) load only when their section comes near.
@@ -709,7 +709,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function load(src) {
     return new Promise(function (done, fail) {
       // ?v= changes when the files do, so no browser keeps an old copy.
-      var el = document.createElement("script"); el.src = src + "?v=7"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
+      var el = document.createElement("script"); el.src = src + "?v=8"; el.onload = done; el.onerror = fail; document.head.appendChild(el);
     });
   }
   function near(el, srcs, then) {

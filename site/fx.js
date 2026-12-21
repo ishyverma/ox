@@ -450,10 +450,9 @@
         react.classList.remove("on"); bot.classList.remove("on"); link.classList.remove("on");
         say.textContent = "…";
         at(400, function () { react.classList.add("on"); });
-        at(1100, function () { bot.classList.add("on"); });
-        at(2300, function () { swap("Reading README.md · 21s"); });
-        at(3500, function () { swap("Changing README.md · 58s"); });
-        at(4900, function () { swap("Done in 1m 40s · the link pointed at /docs, which moved to /guide."); link.classList.add("on"); });
+        // Like the real one: 👀 while it works, then a single reply.
+        at(2000, function () { bot.classList.add("on"); });
+        at(3200, function () { swap("The link pointed at /docs, which moved to /guide. I fixed it and checked the other links too."); link.classList.add("on"); });
       };
       var once = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { once.disconnect(); play(); } }, { threshold: 0.5 });
       once.observe(gh);
