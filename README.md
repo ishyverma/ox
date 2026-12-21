@@ -15,8 +15,9 @@ ox:   Reading src/cron.ts…
 ox:   https://github.com/you/dply/pull/41
 ```
 
-`ox` is a working name, and this is a prototype: it builds, it has 84 tests, and
-**no task has yet run end to end against a real repository.**
+This is an early project. Tasks sent from Telegram and from GitHub comments have
+gone all the way to pull requests on a real repository, but the memory has had
+few merges to learn from so far.
 
 ## See it in ten seconds
 
